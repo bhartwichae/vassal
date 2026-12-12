@@ -1,0 +1,72 @@
+# CLAUDE.md: Touch support for VASSAL
+
+## Goal
+Add touch-screen support to VASSAL (Java/Swing, Maven, LGPLv2) with a decoupled,
+modular design. Initial platforms: Windows and Linux. Adding another OS later
+must mean adding one adapter module and touching nothing else.
+
+## Token discipline (read first)
+- Read `docs/touch/CODEBASE_MAP.md` and `docs/touch/DESIGN.md` BEFORE exploring.
+  If they answer the question, do not re-explore.
+- Never read whole large files. Use Grep to locate, then Read with offset/limit.
+- Never read: `.git/`, `target/`, generated files, translations/bundles,
+  docs/reference manual, images, or third-party code.
+- Prefer one targeted search over browsing directories.
+- Delegate wide searches to the Explore subagent; ask it for a conclusion
+  and file:line references, not file dumps.
+- One task per session. Run /clear between tasks. Do not carry context over.
+- Keep final reports short: what changed, what was tested, open questions.
+
+## Architecture (hard rules)
+Three layers. Dependencies point downward only.
+
+1. `integration`: maps gestures to VASSAL actions. Only layer allowed to
+   import VASSAL internals.
+2. `gesture`: pure Java gesture recognizer (tap, double-tap, long-press,
+   drag, two-finger pan, pinch). NO imports of java.awt, javax.swing,
+   VASSAL.*, JNA, or any OS API. Input is `TouchEvent`, output is `Gesture`.
+3. `platform`: one adapter per OS, each implementing `TouchSource`. Registered
+   via `ServiceLoader`. NO imports of VASSAL.* and no gesture logic.
+
+Shared types (`TouchPoint`, `TouchEvent`, `Gesture`, `TouchSource`,
+`GestureHandler`) live in a small `api` package with no dependencies.
+
+An ArchUnit (or equivalent) test must enforce these rules. A change that
+breaks it is wrong, not the test.
+
+## Conventions
+- Java 17 language level unless pom.xml says otherwise (verify).
+- Follow existing VASSAL code style, Checkstyle config, and license headers.
+  Check pom.xml and CONTRIBUTING / developer's guide for exact rules; do not
+  guess.
+- User-facing messages: no contractions (VASSAL convention in recent releases).
+- No new third-party dependency without a note in `docs/touch/DECISIONS.md`
+  (maintainers care about dependencies, especially native ones).
+- Touch support must be opt-in via preferences and must not change behavior
+  for mouse-only users.
+
+## Build and test
+Verified from pom.xml, Makefile, and developers-guide/developers-guide.adoc
+(read from files; not yet confirmed by running). Details in
+`docs/touch/CODEBASE_MAP.md` section 9.
+- Java level: 17 (`version.java.release`, pom.xml:47).
+- Build (fast, no checks): `./mvnw clean package -DskipTests=true -Dcheckstyle.skip=true -Dspotbugs.skip=true -Dmaven.javadoc.skip=true -Dasciidoctor.skip=true -Dclirr.skip=true`
+- Compile with Checkstyle on: `./mvnw -q compile` (Checkstyle runs in validate and fails the build; PMD also fails on violations).
+- Test: `./mvnw test` (or `make test`). Single class: `./mvnw test -pl vassal-app -Dtest=ClassName`.
+- Style: tabs are an error; no source license-header check, but copy the LGPL header from existing files (e.g. `Zoomer.java:1-12`).
+- Always run the build and relevant tests before reporting a task done.
+
+## Workflow
+- Work in a git worktree per task. Small, reviewable commits.
+- Design decisions go in `docs/touch/DECISIONS.md` (one short entry each).
+- Anything needing real touch hardware: stop, write what to test and what
+  logs to capture, and hand back to the human. Do not guess hardware behavior.
+- Unsure about a VASSAL internal? Say so and cite file:line. Do not invent APIs.
+
+## Known risk areas
+- Swing is mouse-event based; OSes may already synthesize mouse events from
+  single touches. Multi-touch needs the native adapter layer.
+- Piece dragging uses Swing drag-and-drop, not plain mouse events. Investigate
+  before designing the drag integration.
+- Wayland: Java usually runs under XWayland. Treat Wayland support as a
+  separate, later adapter.
