@@ -1,0 +1,98 @@
+# Decisions
+
+## 2026-12-12: Linux touch input: what Swing receives, and which adapter to build
+
+**Status:** decided for the first iteration, with open questions below.
+
+**Evidence:** touch spike on a Lenovo Yoga 7 (touchscreen "Wacom HID 53FC Finger", 1920x1200 panel plus a 2560x1440 external monitor),
+Ubuntu GNOME, kernel 7.0.0-43, stock OpenJDK 21.0.2. Logs: `~/IdeaProjects/touch-spike/touch-spike-logs.tgz`.
+Four configurations (Wayland and Xorg, each at 100% and 150%), seven gestures each. The Java AWT log, `libinput debug-events`
+and `xinput test-xi2 --root` were captured at the same time and lined up by timestamp.
+The results table in PROTOCOL.md was not filled in during the run, so everything below comes from the logs.
+Each gesture was done once per step, not three times.
+
+### 1. What Java delivers today
+
+In all four configurations Java gets **core-pointer mouse emulation of the first touch only** (button 1).
+There is no `MOUSE_WHEEL`, no gesture event and no AWT event type beyond Mouse/Focus/Window/Component/Key.
+
+| Gesture | What Java received (same in all 4 configs unless noted) |
+|---|---|
+| Tap | PRESSED, then RELEASED. CLICKED only if the finger moved ≤ AWT's 4 px click smudge. Wayland-100: 1 click from 3 taps, Wayland-150: 2/3, Xorg-150: 2/3, Xorg-100: 3/3. |
+| Double-tap | Two PRESSED/RELEASED pairs, **never `clickCount=2`**. The second tap landed 7–16 px from the first (3 px in one Xorg case), more than the 4 px multi-click smudge. |
+| Press and hold (1.2–1.4 s) | One PRESSED and one RELEASED, with DRAGGED jitter in between. No `popupTrigger`, no button 3: a long press is not turned into a right-click. |
+| Drag | PRESSED, then a continuous DRAGGED stream (380–530 events), then RELEASED. Works in every config. |
+| Two-finger pan | A drag of the first finger only; the second finger is invisible. When the emulating finger lifts while another stays down, a new touch takes over emulation and Java sees an extra RELEASED/PRESSED pair with a position jump (Wayland-100: 9 touches became 4 press/release pairs). |
+| Pinch in/out | A drag of the first finger only. No zoom and no wheel. |
+| Three-finger tap | One PRESSED/RELEASED for the first finger. GNOME did not swallow it: all touches reached libinput, XI2 and the window. |
+
+On **Xorg**, the emulated button press arrives late. For a tap, PRESSED and RELEASED both arrive at finger lift. For a hold,
+PRESSED arrives about 150 ms after TouchBegin. On XWayland the delay is 1–3 ms. One possible cause, not tested, is the
+capture tool itself: `xinput test-xi2 --root` selects touch events on the root window.
+
+### 2. Is multi-touch visible?
+
+- **To Java:** no, in no configuration. Only one pointer stream arrives.
+- **To XInput2:** yes, on both Xorg and **XWayland**. XI2.2 `TouchBegin/Update/End` and the matching `RawTouch*` events
+  arrived for every touch, with separate touch IDs and up to 3 touches at once. Each event carried root coordinates and the
+  Java window as `child`; the first touch was flagged `emulating`. The touch device is "Wacom HID 53FC Finger touch" (id 10)
+  on Xorg and "xwayland-touch" (id 10) on XWayland. The XI2 touch counts matched libinput's `TOUCH_DOWN` counts in every cell.
+  (One small difference: in Wayland-100 step 5, libinput saw 4 touches at once and XI2 saw 3.)
+
+### 3. Coordinates under 150% scaling
+
+**Correct in both 150% sessions: no offset, and scale factor 1.0 between Java and the X server.**
+Java's `xOnScreen/yOnScreen` matches the XI2 root coordinates of the emulating touch to within 1 px. It also matches the
+libinput position mapped onto the laptop screen's X bounds to within 2 px. Taps landed within 1–10 px of the crosshairs,
+about finger accuracy. But neither 150% session makes Java render at 150%:
+
+- **Wayland-150:** XWayland reports the laptop screen as 1280x800, the logical size at 1.5x. Java's `defaultTransform` is 1.0,
+  so Java draws at 1x and mutter enlarges it 1.5x. Input is correct but the window looks blurry, and the 1200x800 test panel
+  did not fit on the screen.
+- **Xorg-150:** GNOME uses a 2560x1600 framebuffer for the 1920x1200 panel (it draws at 2x, then shrinks by 0.75). Java's
+  `defaultTransform` is 1.0 (dpi reported as 119), so the UI shows at **0.75x its 100% size** instead of 1.5x. Input coordinates
+  are still correct in X pixels.
+
+### 4. Toolkit class
+
+`sun.awt.X11.XToolkit` with `sun.awt.X11GraphicsEnvironment` in **all four sessions**, including both Wayland sessions,
+where Java runs through XWayland (`DISPLAY=:0`, `WAYLAND_DISPLAY=wayland-0`).
+
+**WLToolkit follow-up run** (same day, JBR 25.0.4.1 bundled with IntelliJ, `-Dawt.toolkit.name=WLToolkit`, labels
+`wayland100-wl` / `wayland150-wl`, all 7 steps with 3 repetitions each): the log confirms `sun.awt.wl.WLToolkit` and
+`sun.awt.wl.WLGraphicsEnvironment`.
+- **Java received no touch input at all.** There was no PRESSED/RELEASED/DRAGGED/CLICKED/WHEEL in any of the 14 steps, and no
+  unexpected AWT event type either. The only mouse event was one MOUSE_ENTERED at window open (wayland150-wl step 1), and it
+  came from the mouse cursor. libinput recorded 3–12 TOUCH_DOWNs per step while the window was open (up to 3 at once), so the
+  touches happened. As expected, XI2 saw nothing.
+- **Cause (checked with `strings`):** JBR 25.0.4.1's `libawt_wlawt.so` references `wl_pointer_interface` and `wl_keyboard_interface` but has no `wl_touch` symbol at all. Wayland compositors
+  do not turn touch into pointer events for native clients (only XWayland does that for X11 clients), so the touches never reach
+  Java.
+- **Scaling works better:** at 150%, WLToolkit reports a 1280x800 logical screen with `defaultTransform` **2.0**. It draws at 2x and
+  mutter shrinks that to 1.5x, so the window is sharp, unlike XToolkit on XWayland (1.0, enlarged and blurry). Touch coordinates
+  could not be checked because no touch events arrived.
+
+### 5. Recommendation
+
+| Session | Viable adapter | Why |
+|---|---|---|
+| Xorg (any scale) | **Tier 1:** a gesture layer on the emulated mouse events, for tap, drag and long-press-as-right-click, with its own tap and double-tap tolerances. **Tier 2:** a native XI2.2 touch listener on the Java window (`XISelectEvents` TouchBegin/Update/End through JNA, or a small JNI shim) for pan and pinch. | XI2 provides full multi-touch with correct coordinates. Java's emulation is single-pointer, has no multi-click, no popup and adds about 150 ms of delay. |
+| Wayland + stock JDK (XToolkit on XWayland) | **The same adapter as Xorg.** XWayland exposes XI2 touch events with correct logical coordinates, at 100% and 150%. | Spike data matched Xorg in every cell. Emulation latency is lower here. |
+| Wayland + WLToolkit (JBR 25.0.4.1) | **None from Java code: touch is unusable.** Not even Tier 1 works, because no mouse emulation exists. Until JBR adds `wl_touch` support, run VASSAL with XToolkit on XWayland (the default for stock JDKs; with JBR, do not pass `-Dawt.toolkit.name=WLToolkit`). The alternative is a native `wl_touch` binding on JBR's own `wl_display`/`wl_surface`, which is not feasible without JBR internals. | The spike recorded zero touch-generated events. The binary has no touch code. |
+
+Whatever the session, VASSAL must not rely on AWT's `clickCount`, `isPopupTrigger()` or `MOUSE_WHEEL` for touch. It must
+detect taps, double-taps and long presses itself, with a tolerance of about 20 px (about 16 px of jitter was observed), and
+treat a second finger as "gesture, not drag".
+
+**Still unknown:**
+1. Whether an XI2 touch selection on the Java window works alongside XToolkit's own XI2 use, and whether taking touch
+   ownership stops the core-pointer emulation (risk: events counted twice, or lost).
+2. Whether the roughly 150 ms emulation delay on Xorg is real or caused by the root-window capture. Re-run Xorg steps 1 and 3 without `capture-x11.sh`.
+3. When or whether JBR's WLToolkit will support `wl_touch`, and whether it will deliver real multi-touch or only emulated
+   mouse events. Track JetBrains' JBR issue tracker and re-run the `-wl` steps on each JBR update.
+4. Whether HiDPI rendering can be fixed with `-Dsun.java2d.uiScale` (2 on Xorg-150, 1.5 on Wayland-150), and whether input
+   coordinates stay correct when it is set. Untested. WLToolkit renders HiDPI correctly but gives up touch, so this matters
+   for the XToolkit path.
+5. Whether GNOME's three- and four-finger *swipe* gestures are intercepted. Only a three-finger tap was tested, and it was not intercepted.
+6. Other hardware and desktops (KDE/KWin, other touchscreens), and touchscreen mapping with the external monitor arranged
+   differently. Only this one laptop and layout were tested.
