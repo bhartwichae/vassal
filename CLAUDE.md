@@ -16,6 +16,14 @@ must mean adding one adapter module and touching nothing else.
   and file:line references, not file dumps.
 - One task per session. Run /clear between tasks. Do not carry context over.
 - Keep final reports short: what changed, what was tested, open questions.
+- Builds and tests: always run the narrowest command (`-pl vassal-app -Dtest=ClassName`, `-q`),
+  write the output to a file and grep it for `FAIL|ERROR|BUILD`. Never stream a full Maven log
+  into the conversation. For a full `./mvnw test`, offer to let the human run it in their terminal or
+  IntelliJ and paste only the failures.
+- Test coverage questions: read `docs/touch/CODEBASE_MAP.md` section 8 and
+  `docs/touch/TEST_BASELINE.md` (once it exists) before searching the test tree.
+- Hardware work (touch captures) happens in `~/IdeaProjects/touch-spike/`. Read only its
+  conclusions in `docs/touch/DECISIONS.md`; open raw logs only when a question needs them.
 
 ## Architecture (hard rules)
 Three layers. Dependencies point downward only.
