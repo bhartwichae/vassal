@@ -44,3 +44,16 @@ Next task (Phase 2 design): start with `/clear`.
 **Sources:** docs/touch/prompts/design-prompt.md, docs/touch/TEST_BASELINE.md, docs/touch/DECISIONS.md, docs/touch/CODEBASE_MAP.md (headings only)
 
 Next task (Phase 2 design run): start with `/clear`.
+
+## 2026-12-29 · Write the touch design doc (DESIGN.md), the approval gate · Phase 2
+**Prompt** (verbatim, trimmed):
+> Write docs/touch/DESIGN.md for touch support in VASSAL ... Plan mode: first show the outline (section headings with one line each) and wait for my approval before writing DESIGN.md.
+> Keep it short and decision-oriented: tables and signatures over prose. Target 350 lines; 450 is the hard maximum.
+**Outcome:** Plan mode produced the outline, and I approved it. The agent then wrote `docs/touch/DESIGN.md` (324 lines, 10 sections) and added six Phase 2 entries to `docs/touch/DECISIONS.md`. Commit `53e694985` on `touch-support`, not pushed. It checked every file:line it cited with sed/grep before writing. Docs only: nothing was built or tested.
+**Surprises:** reading `PieceMover` showed a legacy, non-DnD drag path (`mouseReleased` -> `performDrop`). It became the fallback for touch drag. The agent changed the order in CLAUDE.md ("Windows adapter, then Linux") to Linux Tier 1 first, because there is no Windows evidence, and flagged that change for my approval instead of following the order without comment. It read the spike's 1.2 s long press as hold time, not a threshold, and lowered the default to 600 ms (feel on hardware not verified).
+**Lesson:** a `pointerEmulated` flag on each touch point turned the "do not count events twice" risk into one simple rule: act only where the mouse stream lacks something.
+**Tip:** ask for the outline in plan mode first. Approving it cost one step and fixed the structure before about 400 lines were written.
+**Watch out:** the whole Tier 1 drag story depends on whether Swing DnD works with a finger in today's VASSAL (N1). That is a cheap hardware check to do before Phase 4.
+**Cost:** Estimated cost $1.88; API time 6m 31s, wall time 44m 27s; 404 lines added; opus-5-5 $1.88, haiku-5-5 $0.0004; cache: 93% of input from cache, no misses; session 2% used, week 2% used. Model: Opus 5.5. Subagents: no.
+**Open questions / TODO:** approve the 5 decisions in DESIGN.md (packages instead of modules, Linux before Windows, pointerEmulated, 600 ms long press, Tier 1 side effect for the mouse). Hardware: N1 (finger DnD in today's VASSAL), U1 (XI2 beside XToolkit, and whether it stops emulation), N2 (stopping a started drag when a second finger lands), and N5 (the Windows spike).
+**Sources:** CLAUDE.md, docs/touch/DECISIONS.md, docs/touch/CODEBASE_MAP.md, docs/touch/TEST_BASELINE.md (§0, §3), ranged reads of PieceMover.java, Map.java, MenuDisplayer.java, StackExpander.java, Zoomer.java, Prefs.java, KeyBufferer.java, SwingUtils.java, PrivateMap.java.
