@@ -5,7 +5,7 @@ argument-hint: <paste the /usage lines here>
 
 Write ONE journal entry about THIS session and append it to `/home/hardwarebob/git/vassal/docs/touch/journal-inbox.md`
 (create the file with the heading `# Journal inbox` if it does not exist).
-The user will paste it into section 9 of `/home/hardwarebob/git/vassal/docs/touch/Agent Coding (journal).docx` themselves.
+The user will paste it into the "Inbox" section of `/home/hardwarebob/git/vassal/docs/touch/Agent Coding (journal).docx` themselves.
 
 Rules:
 - Use only what happened in this session. Do not re-read files, run builds, or search. Do not spawn subagents.
@@ -17,7 +17,7 @@ Rules:
 
 Template (keep these headings, drop a section if it is empty):
 
-## <YYYY-MM-DD> · <task in one line> · Phase <n from journal section 1>
+## <YYYY-MM-DD> · <task in one line> · Phase <n from the journal's "Overview" section>
 **Prompt** (verbatim, trimmed to the 1-2 prompts that mattered):
 > ...
 **Outcome:** what changed or was produced, with file paths and commit hashes; what was tested and what was not.
@@ -26,7 +26,7 @@ Template (keep these headings, drop a section if it is empty):
 **Tip:** one sentence (a shortcut or useful command).
 **Watch out:** one sentence (a risk or budget trap).
 **Cost:** <usage text from arguments>; model used; subagents used (yes/no, which).
-**Open questions / TODO:** items for journal section 8.
+**Open questions / TODO:** items for the journal's "Open questions" section.
 **Sources:** docs and files used, comma separated.
 
 End with one line: whether the next task should start with `/clear`.

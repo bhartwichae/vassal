@@ -14,6 +14,9 @@ Commands
                                  with USAGE.csv, first record each entry's Cost line there
     usage-add INBOX.md USAGE.csv record Cost lines as CSV rows (skips date+topic already there)
     usage-report USAGE.csv       cost per phase: sessions, total, mean, API time, lines
+    usage-table DOCX USAGE.csv OUT
+                                 write the usage-report table into the Heading 1 section whose
+                                 title contains "Cost per phase" (replaces its table; DOCX unchanged)
 
 The judgment work (which section an entry belongs to, tightening, cheat-sheet
 wording) is done by the caller and written into the plan. This script only
@@ -23,7 +26,11 @@ Plan format (JSON):
 {
   "status": "Phase 1 (codebase map)",            # optional; date is today
   "date": "2026-12-13",                          # optional, default today
+  "insert_sections": [{"before": "7. Key prompt advice", "title": "7. Phase 2: design"}],
+                                                 # optional new Heading 1s, applied first, "before" is
+                                                 # a heading prefix as it is before any rename
   "rename": {"7. Key prompt advice": "8. ..."},  # optional exact heading renames
+  "replace_text": [{"old": "section 7", "new": "section 8"}],  # optional; must match exactly one run
   "entries": [{
     "section": "6",               # number prefix of the Heading 1 to append to
     "heading": "6.3 Test baseline",   # optional Heading 2 to start the entry
@@ -175,6 +182,33 @@ def usage_add(inbox, path):
     print("usage: %d new rows (%d total) in %s" % (len(new), len(rows) + len(new), path))
 
 
+USAGE_TABLE_HEAD = ["Phase", "Sessions", "Total $", "Mean $", "API min", "Lines added"]
+
+
+def usage_rows(path):
+    """Cost per phase as rows of strings: one per phase (sorted), then ALL. Columns as USAGE_TABLE_HEAD."""
+    rows = read_usage(path)
+    groups = {}
+    for r in rows:
+        groups.setdefault(r["phase"] or "(no phase)", []).append(r)
+
+    def num(r, k):
+        try:
+            return float(r[k])
+        except (ValueError, KeyError):
+            return 0.0
+    out, tot, api, lines = [], 0.0, 0.0, 0.0
+    for ph, rs in sorted(groups.items()):
+        c = sum(num(r, "cost_usd") for r in rs)
+        a = sum(num(r, "api_s") for r in rs) / 60
+        n = sum(num(r, "lines_added") for r in rs)
+        tot, api, lines = tot + c, api + a, lines + n
+        out.append([ph, str(len(rs)), "%.2f" % c, "%.2f" % (c / len(rs)), "%.1f" % a, "%d" % n])
+    out.append(["ALL", str(len(rows)), "%.2f" % tot, "%.2f" % (tot / len(rows) if rows else 0),
+                "%.1f" % api, "%d" % lines])
+    return out
+
+
 def usage_report(path):
     rows = read_usage(path)
     groups = {}
@@ -317,8 +351,11 @@ class Doc:
         t.text = text
         t.set("{%s}space" % XML, "preserve")
 
-    def make_heading2(self, text):
-        h = self.strip_ids(copy.deepcopy(self.exemplar("Heading2")))
+    def make_heading1(self, text):
+        return self.make_heading2(text, kind="Heading1")
+
+    def make_heading2(self, text, kind="Heading2"):
+        h = self.strip_ids(copy.deepcopy(self.exemplar(kind)))
         for e in list(h):
             if e.tag != q("pPr"):
                 h.remove(e)
@@ -327,6 +364,95 @@ class Doc:
         t = etree.SubElement(r, q("t"))
         t.text = text
         return h
+
+    # -- tables --
+    def make_table(self, head, rows, first_col_w=2638):
+        """Clone the journal's first table (header shading, borders, fonts) with len(head) columns.
+        Columns after the first are right-aligned and share the remaining width."""
+        tpl = self.body.find("w:tbl", NS)
+        if tpl is None:
+            raise SystemExit("no table in the journal to copy the style from")
+        tbl = self.strip_ids(copy.deepcopy(tpl))
+        trs = tbl.findall("w:tr", NS)
+        head_tr, body_tr = trs[0], trs[1] if len(trs) > 1 else trs[0]
+        for tr in trs:
+            tbl.remove(tr)
+        grid = tbl.find("w:tblGrid", NS)
+        for g in list(grid):
+            grid.remove(g)
+        total = int(float(tbl.find("w:tblPr/w:tblW", NS).get(q("w"))))
+        rest = (total - first_col_w) // (len(head) - 1)
+        widths = [total - rest * (len(head) - 1)] + [rest] * (len(head) - 1)
+        for w in widths:
+            etree.SubElement(grid, q("gridCol")).set(q("w"), str(w))
+
+        def row(tpl_tr, cells):
+            tr = copy.deepcopy(tpl_tr)
+            tcs = tr.findall("w:tc", NS)
+            cell_tpl = tcs[0]
+            for tc in tcs:
+                tr.remove(tc)
+            for i, text in enumerate(cells):
+                tc = copy.deepcopy(cell_tpl)
+                tcpr = tc.find("w:tcPr", NS)
+                if tcpr is None:
+                    tcpr = etree.Element(q("tcPr"))
+                    tc.insert(0, tcpr)
+                for old in tcpr.findall("w:tcW", NS):
+                    tcpr.remove(old)
+                tcw = etree.Element(q("tcW"))
+                tcw.set(q("w"), str(widths[i]))
+                tcw.set(q("type"), "dxa")
+                tcpr.insert(0, tcw)
+                ps = tc.findall("w:p", NS)
+                for extra in ps[1:]:
+                    tc.remove(extra)
+                para = ps[0]
+                runs = para.findall("w:r", NS)
+                for r in runs[1:]:
+                    para.remove(r)
+                self.set_text(runs[0], text)
+                if i > 0:
+                    ppr = para.find("w:pPr", NS)
+                    jc = etree.Element(q("jc"))
+                    jc.set(q("val"), "right")
+                    rpr = ppr.find("w:rPr", NS)
+                    if rpr is not None:
+                        rpr.addprevious(jc)
+                    else:
+                        ppr.append(jc)
+                tr.append(tc)
+            return tr
+        tbl.append(row(head_tr, head))
+        for i, cells in enumerate(rows):
+            tr = row(body_tr, cells)
+            if i == len(rows) - 1:                       # bold total row
+                for rpr in tr.iter(q("rPr")):
+                    for tag in ("b", "bCs"):
+                        el = rpr.find("w:%s" % tag, NS)
+                        if el is None:
+                            el = etree.SubElement(rpr, q(tag))
+                        el.set(q("val"), "1")
+            tbl.append(tr)
+        return tbl
+
+    def set_section_table(self, name, head, rows):
+        """Replace the tables in the Heading 1 section whose title contains name with one new table."""
+        h1 = next((p for p in self.paras() if self.kind(p) == "Heading1" and name in text_of(p)), None)
+        if h1 is None:
+            raise SystemExit("no Heading 1 containing %r" % name)
+        end = self.section_end(h1)
+        el = h1.getnext()
+        while el is not None and el is not end:
+            nxt = el.getnext()
+            if el.tag == q("tbl"):
+                el.getparent().remove(el)
+            el = nxt
+        tbl = self.make_table(head, rows)
+        if end is not None:
+            end.addprevious(tbl)
+        else:
+            self.body.find("w:sectPr", NS).addprevious(tbl)
 
     # -- footnotes --
     def footnote_ref(self, p, text):
@@ -401,12 +527,22 @@ class Doc:
 # ---------------------------------------------------------------------- build
 def apply_plan(d, plan):
     today = plan.get("date") or datetime.date.today().isoformat()
+    # New Heading 1 sections go in first, located by the headings as they are before any rename.
+    for ins in plan.get("insert_sections", []):
+        d.find_heading(1, ins["before"]).addprevious(d.make_heading1(ins["title"]))
     for old, new in plan.get("rename", {}).items():
         h = d.find_heading(1, old)
         runs = h.findall(".//w:t", NS)
         runs[0].text = new
         for t in runs[1:]:
             t.text = ""
+
+    # Exact text replacements inside one run each, for example a "section 7" reference after a renumber.
+    for rep in plan.get("replace_text", []):
+        hits = [t for t in d.body.iter(q("t")) if t.text and rep["old"] in t.text]
+        if len(hits) != 1:
+            raise SystemExit("replace_text %r: found in %d runs, need exactly 1" % (rep["old"], len(hits)))
+        hits[0].text = hits[0].text.replace(rep["old"], rep["new"])
 
     for e in plan.get("entries", []):
         if not e.get("section"):
@@ -539,7 +675,7 @@ def main(argv):
         while el is not None and not (el.tag == q("p") and d.kind(el) == "Heading1"):
             notes.append(text_of(el)[:70])
             el = el.getnext()
-        print("section 9 children: %d (non-empty %d)" % (len(notes), sum(1 for n in notes if n.strip())))
+        print("Inbox section children: %d (non-empty %d)" % (len(notes), sum(1 for n in notes if n.strip())))
     elif cmd == "parse":
         print(json.dumps(parse_inbox(argv[2]), indent=1, ensure_ascii=False))
     elif cmd == "draft":
@@ -566,6 +702,12 @@ def main(argv):
         usage_add(argv[2], argv[3])
     elif cmd == "usage-report":
         usage_report(argv[2])
+    elif cmd == "usage-table":
+        d = Doc(argv[2])
+        d.set_section_table("Cost per phase", USAGE_TABLE_HEAD, usage_rows(argv[3]))
+        d.save(argv[4])
+        verify(argv[4])
+        print("cost table: %d phase rows plus ALL, in %s" % (len(usage_rows(argv[3])) - 1, argv[4]))
     else:
         print(__doc__)
         return 2
