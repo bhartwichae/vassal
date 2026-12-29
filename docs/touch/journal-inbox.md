@@ -29,3 +29,18 @@ Next task: start with /clear.
 **Sources:** CLAUDE.md, docs/touch/DECISIONS.md, docs/touch/TEST_BASELINE.md, ~/IdeaProjects/touch-spike/ (PROTOCOL.md, spike-prompt.md), journal section 1 (pasted)
 
 Next task (Phase 2 design): start with `/clear`.
+
+## 2026-12-29 · Validate the Phase 2 design prompt and fix it · Phase 2 (prep)
+**Prompt** (verbatim, trimmed):
+> validate the Phase 2 prompt from docs/touch/prompts/design-prompt.md. will this be thorough enough for my needs?
+> yes, make fixes 1 to 4 in the prompt; then also confirm that I need to manually update the model prior to the prompt for phase 2 and also the plan mode? which model do you suggest? for the 300 line limit ... what is a reasonable limit that won't be restrictive, but also not too much?
+**Outcome:** `docs/touch/prompts/design-prompt.md` edited, not committed. Cross-checked its cited sections against TEST_BASELINE.md (§3.1, §3.2 gaps 1-5) and DECISIONS.md ("Still unknown" list); they matched. Added: Phase 5 in the "no baseline tests" list, a line limit of 350 target and 450 maximum, a file:line self-check, a Wayland/WLToolkit "unavailable" behaviour, concrete ArchUnit rules and test location, how the opt-in setting reaches `integration`, mouse/pen coexistence, a "do not open raw spike logs" line, and an outline-first step for plan mode. No build or tests run (the prompt is not code).
+**Surprises:** The first edit batch included one stray edit with a wrong old_text. It failed harmlessly and the real edits then succeeded. The 300-line limit was too tight for 10 required sections (my estimate of 30-45 lines each, not measured).
+**Lesson:** Check a prompt's limits and gates against its own required sections before running it, or the agent drops detail silently.
+**Tip:** A prompt file cannot switch the model or enter plan mode: run `/clear`, `/model`, then Shift+Tab (or `/plan`) before pasting.
+**Watch out:** Plan mode must be exited (or its exit approved) before Claude can write DESIGN.md; the choice of Opus 5.5 for Phase 2 is my recommendation, not tested.
+**Cost:** Estimated cost $0.2123, 12m 40s wall (42s API), 5% of the session limit, 2% of the week (usage text provided); model Sonnet 5.5 (small Haiku 5.5 use); subagents: no.
+**Open questions / TODO:** Run Phase 2 on Opus 5.5 in plan mode and review the outline. Commit the prompt edits. Whether 450 lines is enough is not verified.
+**Sources:** docs/touch/prompts/design-prompt.md, docs/touch/TEST_BASELINE.md, docs/touch/DECISIONS.md, docs/touch/CODEBASE_MAP.md (headings only)
+
+Next task (Phase 2 design run): start with `/clear`.
