@@ -1,11 +1,11 @@
 ---
-description: Append a short learning-journal entry for this session to docs/touch/journal-inbox.md
+description: Append a short learning-journal entry for this session to vassal docs/touch/journal-inbox.md
 argument-hint: <paste the /usage lines here>
 ---
 
-Write ONE journal entry about THIS session and append it to `docs/touch/journal-inbox.md`
+Write ONE journal entry about THIS session and append it to `/home/hardwarebob/git/vassal/docs/touch/journal-inbox.md`
 (create the file with the heading `# Journal inbox` if it does not exist).
-The user will paste it into section 9 of `docs/touch/Agent Coding (journal).docx` themselves.
+The user will paste it into section 9 of `/home/hardwarebob/git/vassal/docs/touch/Agent Coding (journal).docx` themselves.
 
 Rules:
 - Use only what happened in this session. Do not re-read files, run builds, or search. Do not spawn subagents.

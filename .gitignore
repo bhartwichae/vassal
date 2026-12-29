@@ -49,3 +49,4 @@ debian/files
 debian/vassal.substvars
 debian/vassal
 deprecated
+__pycache__/
