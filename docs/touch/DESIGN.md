@@ -1,6 +1,6 @@
 # Touch support: design (Phase 2)
 
-Status: **draft for approval** (2026-12-29). Phase 3 starts only after the human approves this document.
+Status: **Approved** (2026-12-29). Phase 3 starts only after the human approves this document.
 Sources: `CLAUDE.md`, `DECISIONS.md` (Phase 1 entry 2026-12-12 and the Phase 2 entries), `CODEBASE_MAP.md` (CM),
 `TEST_BASELINE.md` (TB). Abbreviations: M = `vassal-app/src/main/java/VASSAL`, MM = `M/build/module/map`,
 T = `vassal-app/src/test/java/VASSAL`. **UNVERIFIED** marks a claim that no test or hardware run has checked yet.
