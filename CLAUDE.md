@@ -6,7 +6,8 @@ modular design. Initial platforms: Windows and Linux. Adding another OS later
 must mean adding one adapter module and touching nothing else.
 
 ## Token discipline (read first)
-- Read `docs/touch/CODEBASE_MAP.md` and `docs/touch/DESIGN.md` BEFORE exploring.
+- Read `docs/touch/CODEBASE_MAP.md` and `docs/touch/DECISIONS.md` BEFORE exploring. Also read `docs/touch/DESIGN.md`
+  once it exists (it is the Phase 2 deliverable and does not exist before the human approves it).
   If they answer the question, do not re-explore.
 - Never read whole large files. Use Grep to locate, then Read with offset/limit.
 - Never read: `.git/`, `target/`, generated files, translations/bundles,
@@ -24,6 +25,15 @@ must mean adding one adapter module and touching nothing else.
   `docs/touch/TEST_BASELINE.md` (once it exists) before searching the test tree.
 - Hardware work (touch captures) happens in `~/IdeaProjects/touch-spike/`. Read only its
   conclusions in `docs/touch/DECISIONS.md`; open raw logs only when a question needs them.
+
+## Phases
+1. Spike and exploration: input-logging prototype and codebase map. Done for Linux; Windows spike not run.
+2. Design doc and interfaces (`DESIGN.md`): the approval gate. Do not start Phase 3 before the human approves it.
+3. Gesture recognizer plus a fake `TouchSource`, fully tested.
+4. VASSAL integration against the fake source.
+5. Windows adapter, then Linux adapter.
+6. Preferences and UX polish.
+Prompts for each phase live in `docs/touch/prompts/`.
 
 ## Architecture (hard rules)
 Three layers. Dependencies point downward only.
@@ -66,7 +76,8 @@ Verified from pom.xml, Makefile, and developers-guide/developers-guide.adoc
 
 ## Workflow
 - Work in a git worktree per task. Small, reviewable commits.
-- Design decisions go in `docs/touch/DECISIONS.md` (one short entry each).
+- Design decisions go in `docs/touch/DECISIONS.md` (one short entry each). Each entry's heading ends with the phase it
+  comes from, for example `## 2026-12-12: Title (Phase 1)`, and it lists `**Phase:**` and, if relevant, `**Depends on:**`.
 - Anything needing real touch hardware: stop, write what to test and what
   logs to capture, and hand back to the human. Do not guess hardware behavior.
 - Unsure about a VASSAL internal? Say so and cite file:line. Do not invent APIs.

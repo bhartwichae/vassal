@@ -1,7 +1,10 @@
 # Decisions
 
-## 2026-12-12: Linux touch input: what Swing receives, and which adapter to build
+Every entry names its phase in the heading and in a `**Phase:**` line (phases are listed in `CLAUDE.md`).
 
+## 2026-12-12: Linux touch input: what Swing receives, and which adapter to build (Phase 1)
+
+**Phase:** 1 (Spike and exploration), Linux only; Windows not yet tested.
 **Status:** decided for the first iteration, with open questions below.
 
 **Evidence:** touch spike on a Lenovo Yoga 7 (touchscreen "Wacom HID 53FC Finger", 1920x1200 panel plus a 2560x1440 external monitor),
