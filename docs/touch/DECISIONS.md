@@ -147,7 +147,8 @@ count events twice, because it emits nothing Swing has not already seen. There i
 
 **Phase:** 2 (Design)
 **Depends on:** 2026-12-29 Touch code lives in vassal-app packages (Phase 2)
-**Decision:** add `com.tngtech.archunit:archunit-junit5` in test scope to `vassal-app/pom.xml` in Phase 3. The version is fixed then.
+**Decision:** add `com.tngtech.archunit:archunit-junit5` in test scope to `vassal-app/pom.xml` in Phase 3. Version **1.5.1** (latest release on Maven Central, 2026-12-30); its JUnit 5 engine runs on the
+project's JUnit 6.1.3 platform (checked in Phase 3).
 **Why:** CLAUDE.md requires an automatic check of the layer rules, and with packages instead of modules nothing else enforces them.
 Apache 2.0, pure Java, test scope only, so it is not shipped.
 
