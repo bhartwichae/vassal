@@ -57,3 +57,17 @@ Next task (Phase 2 design run): start with `/clear`.
 **Cost:** Estimated cost $1.88; API time 6m 31s, wall time 44m 27s; 404 lines added; opus-5-5 $1.88, haiku-5-5 $0.0004; cache: 93% of input from cache, no misses; session 2% used, week 2% used. Model: Opus 5.5. Subagents: no.
 **Open questions / TODO:** approve the 5 decisions in DESIGN.md (packages instead of modules, Linux before Windows, pointerEmulated, 600 ms long press, Tier 1 side effect for the mouse). Hardware: N1 (finger DnD in today's VASSAL), U1 (XI2 beside XToolkit, and whether it stops emulation), N2 (stopping a started drag when a second finger lands), and N5 (the Windows spike).
 **Sources:** CLAUDE.md, docs/touch/DECISIONS.md, docs/touch/CODEBASE_MAP.md, docs/touch/TEST_BASELINE.md (§0, §3), ranged reads of PieceMover.java, Map.java, MenuDisplayer.java, StackExpander.java, Zoomer.java, Prefs.java, KeyBufferer.java, SwingUtils.java, PrivateMap.java.
+
+## 2026-12-29 · After the design: Phase 3 prompt, DESIGN.md approval, first push to the fork · Phase 2
+(Continues the entry above, from the same session.)
+**Prompt** (verbatim, trimmed):
+> guide me on how to best prompt to start phase 3; will this create an agent that will design, build & test the phase independently?
+> yes, push touch-support to my fork
+**Outcome:** the agent explained that a prompt runs in the normal session, not as a separate agent; how independent it can work depends on plan mode, the permission mode and a worktree. It drafted `docs/touch/prompts/phase3-prompt.md`, which has a precondition check, an exact scope, a definition of done (including a deliberate ArchUnit violation) and a rule to stop on design gaps. I approved DESIGN.md. Commits: `bb7ea5b5d` (journal inbox), `9b72b9bc4` (Phase 3 prompt), `79e027a7d` (DESIGN.md marked approved). The agent added the git remote `fork` for `bhartwichae/vassal`. Its push failed with a 403; I fixed the token and pushed myself. The agent then confirmed the fork's `touch-support` is at the same commit as my local branch, `79e027a7d`. Whether the push started CI on the fork: not verified.
+**Surprises:** the clone had only `origin` = upstream `vassalengine/vassal`, so "push" would have gone upstream; the agent checked the remotes first and refused to push there. `gh` was logged in, but the fine-grained token had no write access to the fork; the agent recognised the `github_pat_` token and said which permissions to change.
+**Lesson:** a "push" request needs a check of the remotes first: in a clone from upstream, `origin` is not my fork.
+**Tip:** type `! git push -u fork touch-support` in the prompt to push yourself; the output lands in the conversation.
+**Watch out:** a fine-grained GitHub token needs Contents write, and Workflows write if the branch changes `.github/workflows/`, or pushes fail with 403.
+**Cost:** session totals so far: Estimated cost $2.90; API time 8m 45s, wall time 1h 8m 4s; 475 lines added; opus-5-5 $2.90, haiku-5-5 $0.0004; cache: 97% of input from cache, no misses; session 3% used, week 3% used. This part is about $1.02 (difference from the $1.88 in the entry above). Model: Opus 5.5. Subagents: no.
+**Open questions / TODO:** share DESIGN.md with the VASSAL maintainers as a discussion before Phase 4, since it adds dependencies and the first VASSAL code change. Check whether a push to the fork starts CI.
+**Sources:** docs/touch/prompts/design-prompt.md (first 15 lines), docs/touch/DESIGN.md (git diff only), git remote and gh output.
