@@ -262,8 +262,18 @@ Checked 2026-12-13 by reading code (no new test runs):
 
 - **Resolved by running (2026-12-13): `setUpView()` works headless.** `new Map()` calls `getView()`, which calls `setUpView()` (`Map.java:315-316`, `:3905-3908`), so every existing `new Map()` test already exercises it. A throwaway test (since deleted) also called `setUpView()` a second time and `centerAt(new Point(100,100))` with only `mockStatic(GameModule)` and a bare `Prefs`; both passed. `scrollAtEdge` threw an NPE at `Map.java:2263` because a scroll preference (`Prefs.getValue` returned null) was not registered in the bare `Prefs`. That is a test-setup gap, not a headless failure. A real test must register that pref. This also corrects the earlier claim (CM §8, TEST_BASELINE item 4) that `setUpView` throws `HeadlessException`: the throwing call is `Map.addTo` (`DragSource`, `Map.java:979`), not `setUpView`.
 
-Still unverified (needs execution, not reading):
+Verified by running (2026-12-29):
 
-- That the five `FootprintTest` and `ReportStateTest` `new Map()` tests pass **on CI**. They passed locally (15 tests, 0 failures, also with `DISPLAY=` empty), but no CI log was seen. The same applies to what `DragSource.isDragImageSupported()` returns headless.
-- Maven phase behaviour (tests run inside `mvn deploy`) is inferred from the lifecycle; no CI log was seen.
-- Whether Clirr needs network for `clirr.nofork.comparison.version` 3.8.0, and whether IDE runs without the Mockito `-javaagent` fail in `mockStatic` tests (see 3.4).
+- **Full suite, `./mvnw test`:** 938 tests, 0 failures, 0 errors, 3 skipped (2 in `MemoryUtilsTest`, 1 in `CompressorTest`; reason not checked). BUILD SUCCESS, vassal-app 1:05 min. vassal-deprecation and vassal-doc have no tests. `FootprintTest` (6), `ReportStateTest` (3) and `ApplyOnMoveRecursionTest` (2) are in this run and pass, with `DISPLAY=:0`.
+- **SpotBugs baseline:** 55 bugs, "Error size is 0", so it does not fail the build. All findings are in existing VASSAL code. Compare against this number when touch code lands.
+- **IDE without the Mockito `-javaagent`:** `FootprintTest` and `ApplyOnMoveRecursionTest` (which uses `mockStatic`) pass from IntelliJ with the default JUnit template (VM options `-ea` only). So the IDE needs no agent setting for these tests.
+
+- **Clirr (2026-12-29):** `./mvnw -o -q -pl vassal-app clirr:check-no-fork` passes offline (exit 0). It compares against `vassal-app` 3.8.0 (`vassal-app/pom.xml:21`), which is cached in `~/.m2`. A machine without that cache needs network once to fetch it; not tested on a clean cache.
+
+- **Tests run inside `mvn deploy` (2026-12-29):** `./mvnw deploy -DgitVersion=3.8.3-SNAPSHOT -Dasciidoctor.skip=true -Dspotbugs.skip=true -Dlicense.skipDownloadLicenses -DaltDeploymentRepository=local::default::file://<scratch>/repo` (the `Makefile:96,120` flags, redirected to a scratch repo) ran all 938 tests (0 failures, 3 skipped) and ended BUILD SUCCESS in 33 s. `make release` is what CI calls, so CI runs the tests too. `versions:set` was not run; the working tree stayed unchanged.
+
+- **CI run (2026-12-29, fork `bhartwichae/vassal`, PR from an empty commit on upstream `main`):** the four jobs that run tests (Linux Generic, MacOS, Windows x86_64, Windows aarch64) each ran 952 tests with 0 failures, 0 errors, 3 skipped, BUILD SUCCESS. 952 vs the local 938 is because CI built current upstream `main`; the local branch is older. `FootprintTest` (6), `ReportStateTest` (3) and `ApplyOnMoveRecursionTest` (2) pass on all four. `package.yml` sets no `DISPLAY` or `xvfb`, so the runs are headless. Debian, Flatpak recipe and Windows x86_32 ran no tests. Windows x86_32 failed in its "get tags" step (`git fetch --depth=1 origin +refs/tags/*:refs/tags/*`, exit 1), before any build; the cause is not confirmed, probably the fork having no upstream tags.
+
+Still unverified:
+
+- What `DragSource.isDragImageSupported()` returns headless. CI is headless and passes, but no test reads this value.
