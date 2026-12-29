@@ -399,12 +399,79 @@ public class GestureRecognizerTest {
     assertEquals(List.of(new Gesture.Pan(Phase.BEGIN, 0, 30, 50, 30, 1030 * MS, true)), out);
   }
 
+  // --- An UP away from the last MOVE (a source that coalesces moves) ---
+
+  @Test
+  public void downUpBeyondSlopIsADragNotATap() {
+    play(script().down(1, 10, 10).at(0).up(1, 80, 10).at(50));
+    assertEquals(List.of(
+      drag(Phase.BEGIN, 10, 10, 80, 10, 50),
+      drag(Phase.END, 10, 10, 80, 10, 50)), out);
+    assertIdleAfter(100);
+  }
+
+  @Test
+  public void downUpWithinSlopIsATapAtTheDownPoint() {
+    play(script().down(1, 10, 10).at(0).up(1, 25, 10).at(50));
+    assertEquals(List.of(tap(10, 10, 50)), out);
+  }
+
+  @Test
+  public void longPressedUpBeyondSlopCancels() {
+    play(script().down(1, 10, 10).at(0).tick(600).up(1, 80, 10).at(700));
+    assertEquals(List.of(
+      longPress(Phase.BEGIN, 10, 10, 600),
+      longPress(Phase.CANCEL, 80, 10, 700)), out);
+    assertIdleAfter(800);
+  }
+
+  @Test
+  public void secondTapUpBeyondSlopIsADragNotADoubleTap() {
+    play(script().down(1, 10, 10).at(0).up(1).at(80).down(1, 12, 10).at(200).up(1, 80, 10).at(250));
+    assertEquals(List.of(
+      tap(10, 10, 80),
+      drag(Phase.BEGIN, 12, 10, 80, 10, 250),
+      drag(Phase.END, 12, 10, 80, 10, 250)), out);
+  }
+
+  // --- pointerEmulated set on a MOVE or UP, not on the DOWN ---
+
+  private boolean lastEmulated(Script s) {
+    out.clear();
+    r.reset();
+    play(s);
+    return out.get(out.size() - 1).pointerEmulated();
+  }
+
+  @Test
+  public void pointerEmulatedOnALaterPointCounts() {
+    // Down: a MOVE within slop, then a plain UP
+    assertTrue(lastEmulated(script().down(1, 10, 10).at(0).move(1, 15, 10, true).at(20).up(1, 15, 10, false).at(40)));
+    // Down: the UP
+    assertTrue(lastEmulated(script().down(1, 10, 10).at(0).up(1, 10, 10, true).at(40)));
+    // Dragging: a MOVE, then a plain UP
+    assertTrue(lastEmulated(script().down(1, 10, 10).at(0).move(1, 50, 10).at(20)
+      .move(1, 60, 10, true).at(30).up(1, 60, 10, false).at(40)));
+    // Dragging: the UP
+    assertTrue(lastEmulated(script().down(1, 10, 10).at(0).move(1, 50, 10).at(20).up(1, 50, 10, true).at(40)));
+    // LongPressed: a MOVE within slop, then a plain UP
+    assertTrue(lastEmulated(script().down(1, 10, 10).at(0).tick(600)
+      .move(1, 15, 10, true).at(650).up(1, 15, 10, false).at(700)));
+    // LongPressed: the UP
+    assertTrue(lastEmulated(script().down(1, 10, 10).at(0).tick(600).up(1, 10, 10, true).at(700)));
+    // Multi: a MOVE that starts the pan
+    assertTrue(lastEmulated(script().down(1, 0, 0).at(0).down(2, 100, 0).at(10)
+      .move(1, 0, 30).at(20).move(2, 100, 30, true).at(30)));
+    // Multi: the UP that ends the pan
+    assertTrue(lastEmulated(twoFingerPan().up(1, 0, 30, true).at(40)));
+  }
+
   @Test
   public void unknownAndDuplicateIdsAreIgnored() {
     play(script().move(5, 10, 10).at(0).up(6).at(10));
     assertEquals(List.of(), out);
     assertEquals(OptionalLong.empty(), r.nextDeadline());
-    play(script().down(1, 10, 10).at(20).down(1, 200, 200).at(30).up(1).at(40));
+    play(script().down(1, 10, 10).at(20).down(1, 200, 200).at(30).up(1, 10, 10).at(40));
     assertEquals(List.of(tap(10, 10, 40)), out);
   }
 
@@ -529,11 +596,17 @@ public class GestureRecognizerTest {
       if (op < 30) {
         s.down(id, x, y, rnd.nextBoolean()).at(t);
       }
-      else if (op < 70) {
+      else if (op < 60) {
         s.move(id, x, y).at(t);
       }
-      else if (op < 88) {
+      else if (op < 70) {
+        s.move(id, x, y, rnd.nextBoolean()).at(t);
+      }
+      else if (op < 80) {
         s.up(id).at(t);
+      }
+      else if (op < 88) {
+        s.up(id, x, y, rnd.nextBoolean()).at(t);
       }
       else if (op < 92) {
         s.cancel().at(t);

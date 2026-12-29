@@ -255,6 +255,11 @@ public final class GestureRecognizer {
   }
 
   private void handleUp(TouchPoint p, long t) {
+    // An UP away from the last MOVE is first handled as a MOVE to its position, so a coalesced
+    // swipe becomes a Drag rather than a Tap, and a long press that slid away is cancelled.
+    if ((state == State.DOWN || state == State.LONG_PRESSED) && p.id() == primaryId && beyondSlop(p)) {
+      handleMove(p, t);
+    }
     switch (state) {
     case DOWN:
       emulated |= p.pointerEmulated();

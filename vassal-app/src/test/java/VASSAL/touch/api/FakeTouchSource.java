@@ -208,13 +208,52 @@ public final class FakeTouchSource implements TouchSource {
     }
 
     /**
+     * Moves a finger and sets its pointerEmulated flag from here on.
+     *
+     * @param id touch id
+     * @param x new screen x
+     * @param y new screen y
+     * @param pointerEmulated the point's new pointerEmulated flag
+     * @return this script
+     */
+    public Script move(int id, double x, double y, boolean pointerEmulated) {
+      return add(Kind.MOVE, id, x, y, pointerEmulated);
+    }
+
+    /**
      * Lifts a finger at its last position.
      *
      * @param id touch id
      * @return this script
      */
     public Script up(int id) {
-      return add(Kind.UP, id, 0, 0, null);
+      return add(Kind.UP, id, Double.NaN, Double.NaN, null);
+    }
+
+    /**
+     * Lifts a finger at a position other than its last one, as a source that coalesces moves would.
+     * It keeps its pointerEmulated flag.
+     *
+     * @param id touch id
+     * @param x screen x of the UP
+     * @param y screen y of the UP
+     * @return this script
+     */
+    public Script up(int id, double x, double y) {
+      return add(Kind.UP, id, x, y, null);
+    }
+
+    /**
+     * Lifts a finger at a given position and with a given pointerEmulated flag.
+     *
+     * @param id touch id
+     * @param x screen x of the UP
+     * @param y screen y of the UP
+     * @param pointerEmulated the point's pointerEmulated flag on the UP
+     * @return this script
+     */
+    public Script up(int id, double x, double y, boolean pointerEmulated) {
+      return add(Kind.UP, id, x, y, pointerEmulated);
     }
 
     /**
@@ -272,14 +311,18 @@ public final class FakeTouchSource implements TouchSource {
           break;
         case MOVE:
           final TouchPoint old = down.get(s.id);
-          final TouchPoint moved = new TouchPoint(s.id, s.x, s.y, old != null && old.pointerEmulated());
+          final boolean movedEmulated = s.emulated != null ? s.emulated : old != null && old.pointerEmulated();
+          final TouchPoint moved = new TouchPoint(s.id, s.x, s.y, movedEmulated);
           events.accept(new TouchEvent(TouchEvent.Type.MOVE, s.id, with(down, moved), t));
           if (old != null) {
             down.put(s.id, moved);
           }
           break;
         default:
-          final TouchPoint last = down.containsKey(s.id) ? down.get(s.id) : new TouchPoint(s.id, 0, 0, false);
+          final TouchPoint known = down.containsKey(s.id) ? down.get(s.id) : new TouchPoint(s.id, 0, 0, false);
+          final boolean atLast = Double.isNaN(s.x);
+          final TouchPoint last = new TouchPoint(s.id, atLast ? known.x() : s.x, atLast ? known.y() : s.y,
+            s.emulated != null ? s.emulated : known.pointerEmulated());
           events.accept(new TouchEvent(TouchEvent.Type.UP, s.id, with(down, last), t));
           down.remove(s.id);
           break;

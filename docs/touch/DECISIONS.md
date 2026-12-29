@@ -181,6 +181,18 @@ results (Phase 1 unknown 1, the Windows spike) show it is needed.
    (for DoubleTap, both taps). Pan and Pinch positions are the centroid of the two fingers. Spans below 1 px count as 1 px, so a Pinch scale stays finite and positive.
 **Why:** DESIGN.md §4 did not specify these cases. Each choice keeps the output independent of timer lateness and avoids a visible jump or lag.
 
+## 2026-12-30: An UP beyond the slop is handled as a MOVE first (Phase 3)
+
+**Phase:** 3 (Gesture recognizer)
+**Depends on:** 2026-12-30 Gesture recognizer details left open by DESIGN.md §4 (Phase 3)
+**Decision:** in Down and LongPressed, an UP whose position is beyond the tap slop from the down point is first handled as a MOVE to that
+position, then as the UP. Down therefore gives `Drag(BEGIN)` and `Drag(END)` at the same time (not a `Tap`), and LongPressed gives
+`LongPress(CANCEL)` (not `END`). DESIGN.md §4 has a row for it. The test `FakeTouchSource` can now give an UP its own position
+(`up(id, x, y)`) and set `pointerEmulated` on a MOVE or UP, so every part of the OR in rule 5 of the entry above is tested.
+**Why:** found in review. A source that coalesces moves, or an XI2 TouchEnd whose position differs from the last update, would otherwise
+turn a short swipe into a Tap or fire a long-press popup after the finger slid away. Treating the UP position as a last MOVE gives the
+same result as if the source had sent that MOVE.
+
 ## 2026-12-30: Agent roles became session modes; a Reviewer agent is added (Phase 3)
 
 **Phase:** 3 (Gesture recognizer)

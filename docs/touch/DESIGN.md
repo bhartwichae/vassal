@@ -140,12 +140,13 @@ States and transitions ("slop" = `tapSlopPx` from the down point):
 |---|---|---|
 | Idle | DOWN | Down; arm the long-press deadline |
 | Down | MOVE beyond slop | Dragging; `Drag(BEGIN)`; disarm long press |
-| Down | UP | TapPending; `Tap` (emitted at once, not delayed); arm the double-tap deadline |
+| Down | UP within slop | TapPending; `Tap` (emitted at once, not delayed); arm the double-tap deadline |
 | Down | deadline (long press) | LongPressed; `LongPress(BEGIN)` |
 | Down, Dragging, LongPressed | second DOWN | Multi; `Drag(CANCEL)` or `LongPress(CANCEL)` if one was active |
+| Down, LongPressed | UP beyond slop | Handled as a MOVE to the UP position, then as the UP: Down gives `Drag(BEGIN)` and `Drag(END)`; LongPressed gives `LongPress(CANCEL)`, then Idle |
 | Dragging | MOVE / UP | `Drag(UPDATE)` / `Drag(END)`, then Idle |
 | LongPressed | MOVE beyond slop | Cancelled; `LongPress(CANCEL)` |
-| LongPressed | UP | Idle; `LongPress(END)` (integration acts on END) |
+| LongPressed | UP within slop | Idle; `LongPress(END)` (integration acts on END) |
 | TapPending | DOWN within distance and interval | Down, marked "second tap"; its UP emits `DoubleTap` instead of `Tap`, then Idle |
 | TapPending | deadline or a DOWN too far away | Idle (a far DOWN is handled as a new Idle DOWN) |
 | Multi | MOVE | First threshold passed decides: `Pan(BEGIN)` or `Pinch(BEGIN)`, then UPDATEs. Locked until fewer than 2 fingers. |
