@@ -171,11 +171,11 @@ results (Phase 1 unknown 1, the Windows spike) show it is needed.
    BEGIN is the reference for later scales. Pan(BEGIN) carries dx/dy measured from the reference centroid, so the map does not lag behind
    the fingers. If both thresholds pass on the same MOVE, the larger value/threshold ratio wins; an exact tie goes to Pan.
 3. Double tap: distance from the first tap's DOWN point to the second DOWN point. Interval: from the first UP to the second DOWN
-   (DOWN time `<=` deadline). Tap and DoubleTap carry their own DOWN point. A second-tap Down is a normal Down: long press is armed,
+   (DOWN time `<` first UP + interval: a DOWN exactly at the deadline is late, because rule 1 fires that deadline first). Tap and DoubleTap carry their own DOWN point. A second-tap Down is a normal Down: long press is armed,
    a move past the slop starts a Drag (the mark is dropped), and a second finger gives Multi.
 4. CANCEL and `reset()` both go to Idle, because CANCEL ends every touch and no UP follows. In Multi, the gesture ends when either of the
    first two fingers lifts, even if an ignored third finger is still down. The recognizer then stays Cancelled until every finger is up.
 5. Follows from the text, no choice needed: a DOWN for an id already down, and MOVE or UP for an unknown id, are ignored. MOVE within slop in Down
    does nothing. A deadline fires at `now >= deadline`. `pointerEmulated` is the OR over every point seen for the gesture's fingers
-   (for DoubleTap, both taps). Pan and Pinch positions are the centroid of the two fingers.
+   (for DoubleTap, both taps). Pan and Pinch positions are the centroid of the two fingers. Spans below 1 px count as 1 px, so a Pinch scale stays finite and positive.
 **Why:** DESIGN.md §4 did not specify these cases. Each choice keeps the output independent of timer lateness and avoids a visible jump or lag.
