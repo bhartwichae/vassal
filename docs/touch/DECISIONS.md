@@ -180,3 +180,21 @@ results (Phase 1 unknown 1, the Windows spike) show it is needed.
    does nothing. A deadline fires at `now >= deadline`. `pointerEmulated` is the OR over every point seen for the gesture's fingers
    (for DoubleTap, both taps). Pan and Pinch positions are the centroid of the two fingers. Spans below 1 px count as 1 px, so a Pinch scale stays finite and positive.
 **Why:** DESIGN.md §4 did not specify these cases. Each choice keeps the output independent of timer lateness and avoids a visible jump or lag.
+
+## 2026-12-30: Agent roles became session modes; a Reviewer agent is added (Phase 3)
+
+**Phase:** 3 (Gesture recognizer)
+**Depends on:** the Phase 0 agent roles (journal section 3, not recorded in this file); 2026-12-29 Touch code lives in
+vassal-app packages (Phase 2)
+**Decision:** the five Phase 0 roles are not separate agents. The Explorer stays a read-only subagent (Phase 1).
+The Architect is plan mode in the main session, with the human's approval as the gate (Phases 2 and 3). The
+Implementer and the Test writer are main sessions. The Reviewer becomes a project subagent,
+`.claude/agents/reviewer.md`: read-only, fresh context, it reviews a phase branch against DESIGN.md, DECISIONS.md
+and the CLAUDE.md layer rules before the branch is merged. From Phase 4 on, tests written before the code (the 4a
+characterisation tests) run in a session of their own, separate from the session that writes the code.
+**Why:** the token rules (subagents only for wide searches or when asked) and one-session phase prompts turned roles
+into phases. That cost nothing for the Architect, whose value is the approval gate. It did cost independence: in
+Phase 3 one session wrote both the recognizer and its tests, and nothing reviewed the logic with fresh eyes.
+ArchUnit checks the layer rules but not behaviour. A Reviewer subagent and separate test sessions restore that
+independence at the cost of one extra session per phase.
+**Open:** whether the Reviewer finds enough to be worth its cost; check after its first runs on Phase 3 and Phase 4.
