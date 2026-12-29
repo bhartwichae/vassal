@@ -42,7 +42,12 @@ Only search the source for a specific class you must cite, using Grep then a ran
    Each needs a `DECISIONS.md` entry.
 9. **Risks and open questions.** Carry over the "Still unknown" list from the Phase 1 entry; add new ones. For each, say which
    phase must resolve it and whether it needs hardware (then it is a hand-back to the human, with what to capture).
-10. **Phase plan.** For Phases 3 to 6, the deliverables and the test that proves each is done.
+10. **Phase plan.** For Phases 3 to 6, the deliverables and the test that proves each is done. Phase 4 must start with a
+    step "characterisation tests for TEST_BASELINE.md gaps 1 to 4" (`Map` dispatch, `KeyBufferer`, `MenuDisplayer.maybePopup`,
+    `PieceMover` legacy mouse path), headless, before any VASSAL code is changed. Gap 5 (`StackExpander`, `Zoomer` and
+    `ScrollPane` wheel) is added only if the design touches those paths, together with the extraction it needs. For each
+    test group, name the first test from TEST_BASELINE.md §3.1 and the Phase 4 change it protects. Mark Phases 3 and 6
+    as needing no baseline tests, and say why.
 
 **Rules:**
 - Keep it short and decision-oriented: tables and signatures over prose. Aim for 300 lines or fewer.
