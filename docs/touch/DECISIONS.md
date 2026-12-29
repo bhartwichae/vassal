@@ -99,3 +99,63 @@ treat a second finger as "gesture, not drag".
 5. Whether GNOME's three- and four-finger *swipe* gestures are intercepted. Only a three-finger tap was tested, and it was not intercepted.
 6. Other hardware and desktops (KDE/KWin, other touchscreens), and touchscreen mapping with the external monitor arranged
    differently. Only this one laptop and layout were tested.
+
+## 2026-12-29: Touch code lives in vassal-app packages, not new Maven modules (Phase 2)
+
+**Phase:** 2 (Design)
+**Depends on:** 2026-12-12 Linux touch input (Phase 1)
+**Decision:** `VASSAL.touch.api`, `.gesture`, `.platform.<os>`, `.platform.awt` and `.integration` are packages inside
+`vassal-app`. The layer rules are enforced by `TouchArchitectureTest` (ArchUnit), not by Maven module boundaries.
+**Why:** release packaging, the Makefile and CI do not change. The ArchUnit rules give the same protection, and a later split into modules
+is mechanical because the rules already hold. **Cost:** a new OS adds one line to
+`META-INF/services/VASSAL.touch.api.TouchSource` besides its own package. That is a small deviation from "touch nothing else".
+
+## 2026-12-29: Touch coordinates, time and the pointerEmulated flag (Phase 2)
+
+**Phase:** 2 (Design)
+**Depends on:** 2026-12-12 Linux touch input (Phase 1), sections 1 to 3
+**Decision:** `TouchPoint` uses `double` screen coordinates in AWT logical pixels (the `MouseEvent.getXOnScreen` space).
+`TouchEvent.timeNanos` uses the `System.nanoTime()` base. Ids are `int`, unique while the finger is down. Each point carries
+`pointerEmulated`: true when the OS has already sent this touch to Swing as mouse events.
+**Why:** Phase 1 found XI2 root coordinates equal `xOnScreen` at scale 1.0. One clock base lets Swing timers and events agree.
+`pointerEmulated` is the single rule that stops double handling: integration acts only where the mouse stream lacks something.
+**Open:** coordinates with `sun.java2d.uiScale` set (Phase 1 unknown 4).
+
+## 2026-12-29: Clock-free recognizer and its default thresholds (Phase 2)
+
+**Phase:** 2 (Design)
+**Depends on:** 2026-12-12 Linux touch input (Phase 1), section 5
+**Decision:** `GestureRecognizer` reads no clock. It has `onEvent`, `onTick(now)` and `nextDeadline()`, and integration drives
+it with a one-shot Swing timer. Defaults: tap slop 20 px, double-tap distance 40 px and interval 400 ms, long press 600 ms,
+pan and pinch start at 20 px. `Tap` is emitted at once, before a possible `DoubleTap`.
+**Why:** this makes the Phase 3 tests deterministic without threads. The long press goes down from the spike's 1.2 s to 600 ms because
+1.2 to 1.4 s was the hold time used in the test, not a measured threshold. An immediate `Tap` avoids a 400 ms delay on every tap.
+**Open:** whether 600 ms and 400 ms feel right on hardware (Phase 6).
+
+## 2026-12-29: Linux Tier 1 first, and Phase 5 does Linux before Windows (Phase 2)
+
+**Phase:** 2 (Design)
+**Depends on:** 2026-12-12 Linux touch input (Phase 1), section 5
+**Decision:** the first adapter is `LinuxEmulatedPointerSource`. It is pure AWT, single finger, with every point
+`pointerEmulated = true`, and it registers only under XToolkit. Tier 2 (XI2 through JNA) follows only if Phase 1 unknown 1 allows it.
+The Windows adapter waits for a Windows spike. This reverses the CLAUDE.md order "Windows adapter, then Linux adapter".
+**Why:** Tier 1 needs no native code and no new dependency. It gives tap, double-tap, long press and drag, and it cannot
+count events twice, because it emits nothing Swing has not already seen. There is no Windows evidence to design against.
+**Cost:** Tier 1 cannot tell a mouse from a finger, so with touch on, the long press and the wider double-tap tolerance also apply to the mouse.
+
+## 2026-12-29: ArchUnit as a test dependency (Phase 2)
+
+**Phase:** 2 (Design)
+**Depends on:** 2026-12-29 Touch code lives in vassal-app packages (Phase 2)
+**Decision:** add `com.tngtech.archunit:archunit-junit5` in test scope to `vassal-app/pom.xml` in Phase 3. The version is fixed then.
+**Why:** CLAUDE.md requires an automatic check of the layer rules, and with packages instead of modules nothing else enforces them.
+Apache 2.0, pure Java, test scope only, so it is not shipped.
+
+## 2026-12-29: JNA deferred to Linux Tier 2 and Windows (Phase 2)
+
+**Phase:** 2 (Design)
+**Depends on:** 2026-12-12 Linux touch input (Phase 1); 2026-12-29 Linux Tier 1 first (Phase 2)
+**Decision:** add no native dependency in Phases 3 and 4. If Tier 2 (XI2) or the Windows adapter needs native calls, use
+JNA (`net.java.dev.jna:jna`, Apache 2.0 or LGPL 2.1), with a new entry recording the version and the `libjnidispatch` platforms it ships.
+**Why:** JNA avoids a JNI build for each OS in VASSAL's build. Deferring it keeps the native dependency out unless the hardware
+results (Phase 1 unknown 1, the Windows spike) show it is needed.

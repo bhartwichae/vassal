@@ -1,0 +1,324 @@
+# Touch support: design (Phase 2)
+
+Status: **draft for approval** (2026-12-29). Phase 3 starts only after the human approves this document.
+Sources: `CLAUDE.md`, `DECISIONS.md` (Phase 1 entry 2026-12-12 and the Phase 2 entries), `CODEBASE_MAP.md` (CM),
+`TEST_BASELINE.md` (TB). Abbreviations: M = `vassal-app/src/main/java/VASSAL`, MM = `M/build/module/map`,
+T = `vassal-app/src/test/java/VASSAL`. **UNVERIFIED** marks a claim that no test or hardware run has checked yet.
+
+## 1. Goals and non-goals
+
+| Goals | Non-goals (for now) |
+|---|---|
+| Touch is opt-in: one global preference, **off by default**. | macOS adapter (it would be one more adapter package later). |
+| With touch off, nothing changes: no listener, no source started, no thread. | Pen and stylus as a separate input kind. |
+| Windows and Linux (Xorg, and XWayland with XToolkit) first. | Touch under WLToolkit (impossible today, see §5.4). |
+| Gestures: tap, double-tap, long press, one-finger drag, two-finger pan, pinch. | Fixing HiDPI rendering (Phase 1 unknown 4 is tracked, not solved). |
+| Adding an OS means adding one adapter package (plus one services line, §2). | New VASSAL gestures (rotation, three-finger actions). |
+
+## 2. Layers and package layout
+
+All touch code lives inside `vassal-app`, as packages (decision 2026-12-29 "Packages, not Maven modules").
+
+| Layer | Package | May depend on |
+|---|---|---|
+| api | `VASSAL.touch.api` | `java.base` only |
+| gesture | `VASSAL.touch.gesture` | api, `java.base` |
+| platform | `VASSAL.touch.platform.<os>` (`linux`, `windows`, later `mac`) and `VASSAL.touch.platform.awt` (shared AWT helpers) | api, `java.base`, `java.desktop` (AWT), JNA (Tier 2 only) |
+| integration | `VASSAL.touch.integration` | api, gesture, VASSAL internals, AWT/Swing; platform only through `ServiceLoader<TouchSource>` |
+
+Dependencies point downward only: integration -> gesture -> api, and platform -> api.
+Adapters are registered in `vassal-app/src/main/resources/META-INF/services/VASSAL.touch.api.TouchSource`, one line each.
+That line is the only file outside the new adapter package that a new OS touches.
+
+**Enforcement:** `T/touch/TouchArchitectureTest.java` (vassal-app, ArchUnit with JUnit 5, test scope). One rule per line:
+
+1. `api` depends on nothing outside `java.lang`, `java.util`, `java.util.function`.
+2. `gesture` depends only on `api` and `java.base`. It uses no `java.awt..`, no `javax.swing..`, no `VASSAL..` outside `VASSAL.touch.api`, no `com.sun.jna..`, `sun..` or `jdk.internal..`.
+3. `platform..` uses no `VASSAL..` outside `VASSAL.touch.api` and `VASSAL.touch.platform..`.
+4. `platform..` does not depend on `gesture`, `Gesture` or `GestureHandler`. A platform adapter cannot see gesture types, so it cannot contain gesture logic.
+5. `platform.<os>` packages do not depend on each other. Each may use `platform.awt`.
+6. Only `integration` depends on VASSAL internals (`VASSAL..` outside `VASSAL.touch..`).
+7. No upward dependency: `api` does not depend on gesture, platform or integration; `gesture` does not depend on platform or integration; nothing in `VASSAL.touch..` except `integration` is referenced from outside `VASSAL.touch..`.
+8. `com.sun.jna..` is used only in `platform..`.
+
+**A failing rule means the change is wrong, not the test.** A rule may only change through a new DECISIONS.md entry.
+
+## 3. The api types
+
+Java 17 records and interfaces, immutable, no behaviour beyond validation
+(decision 2026-12-29 "Touch coordinates, time and the pointerEmulated flag").
+
+```java
+package VASSAL.touch.api;
+
+/** One finger. x, y: screen coordinates in AWT logical pixels (same space as MouseEvent.getXOnScreen()). */
+public record TouchPoint(int id, double x, double y, boolean pointerEmulated) { }
+
+public record TouchEvent(Type type, int changedId, List<TouchPoint> points, long timeNanos) {
+  public enum Type { DOWN, MOVE, UP, CANCEL }
+  // Compact constructor: points = List.copyOf(points); changedId must be in points (for UP, with its last position).
+  // CANCEL: every active touch is cancelled (window lost, OS took over the touch); changedId = -1.
+}
+
+public sealed interface Gesture {
+  enum Phase { BEGIN, UPDATE, END, CANCEL }
+  long timeNanos();
+  boolean pointerEmulated();       // true if any finger in the gesture was already delivered to Swing as mouse events
+  record Tap(double x, double y, long timeNanos, boolean pointerEmulated) implements Gesture { }
+  record DoubleTap(double x, double y, long timeNanos, boolean pointerEmulated) implements Gesture { }
+  record LongPress(Phase phase, double x, double y, long timeNanos, boolean pointerEmulated) implements Gesture { }
+  record Drag(Phase phase, double startX, double startY, double x, double y, long timeNanos,
+              boolean pointerEmulated) implements Gesture { }
+  record Pan(Phase phase, double dx, double dy, double centroidX, double centroidY, long timeNanos,
+             boolean pointerEmulated) implements Gesture { }          // dx, dy: change since the last Pan event
+  record Pinch(Phase phase, double scale, double centroidX, double centroidY, long timeNanos,
+               boolean pointerEmulated) implements Gesture { }        // scale: span now / span at BEGIN
+}
+
+@FunctionalInterface
+public interface GestureHandler { void onGesture(Gesture gesture); }
+
+public interface TouchSource {
+  enum Reason { NONE, UNSUPPORTED_OS, UNSUPPORTED_TOOLKIT, NO_TOUCH_DEVICE, NATIVE_LIBRARY_MISSING, FAILED }
+  record Availability(boolean available, Reason reason, String detail) {
+    public static Availability yes() { return new Availability(true, Reason.NONE, ""); }
+    public static Availability no(Reason reason, String detail) { return new Availability(false, reason, detail); }
+  }
+  String id();                          // for example "linux-emulated", "linux-xi2"
+  int priority();                       // higher wins among available sources
+  Availability probe();                 // cheap, no side effects, any thread
+  void start(Consumer<TouchEvent> sink); // IllegalStateException if probe() is not available
+  void attach(Object awtWindow);        // a java.awt.Window that shows a map; may be called for several windows
+  void detach(Object awtWindow);
+  void stop();                          // idempotent; sends CANCEL if touches are active
+}
+```
+
+| Question | Decision | Reason |
+|---|---|---|
+| Records or classes | Records, a sealed `Gesture` | Immutable values, built-in `equals`, so tests compare them directly. Java 17 (pom.xml:47). |
+| Coordinate space | `double` screen coordinates in AWT logical pixels | Phase 1: Java `xOnScreen` matched XI2 root coordinates with scale 1.0 on Xorg and XWayland at 100% and 150%. The adapter converts native units to this space. With `sun.java2d.uiScale` set the relation is **UNVERIFIED** (Phase 1 unknown 4). |
+| Screen to map | Integration only: `SwingUtilities.convertPointFromScreen` on the map view, then `Map.componentToMap` (M/build/module/Map.java:1590) | `componentToMap` ignores the OS scale; drawing code passes it in separately (Map.java:1413-1417). |
+| Time | `long timeNanos` on the `System.nanoTime()` base; the source stamps on receipt if it cannot map the native clock | The recognizer never reads a clock (§4). Swing timers in integration use the same base. |
+| Touch id | `int`, unique while that finger is down, may be reused afterwards | XI2 and Windows both give per-contact ids (Windows: **UNVERIFIED**). |
+| `pointerEmulated` | Per point: the OS already sent this touch to Swing as mouse events | This is the rule that stops double handling (§6). |
+| Threading | The source calls `sink` on any thread. Integration always re-posts with `SwingUtilities.invokeLater`. The recognizer and `GestureHandler` run only on the EDT. | One thread for recognizer state, timers and VASSAL calls; always posting keeps event order. |
+| Lifecycle | `probe` -> `start(sink)` -> `attach(window)` per map window -> `detach` -> `stop` | Maps can live in their own windows; integration attaches when a map view gets a window (HierarchyListener). |
+| Window type | `Object`, documented as `java.awt.Window` | api may use only `java.base` (rule 1); platform casts. |
+| Unavailable | `probe()` returns `Availability.no(reason, detail)`. `Reason` is an enum, so integration turns it into a translated message; `detail` goes to the log only. | Platform cannot use VASSAL's `Resources` (rule 3). |
+
+## 4. Gesture recognizer
+
+`VASSAL.touch.gesture.GestureRecognizer` is pure Java, single-threaded and has no clock
+(decision 2026-12-29 "Clock-free recognizer and its default thresholds").
+
+```java
+public final class GestureRecognizer {
+  public GestureRecognizer(GestureConfig config, GestureHandler handler);
+  public void onEvent(TouchEvent e);      // feed every event in order
+  public void onTick(long nowNanos);      // call at or after nextDeadline()
+  public OptionalLong nextDeadline();     // empty when no timer is needed
+  public void reset();                    // like CANCEL, without emitting
+}
+public record GestureConfig(double tapSlopPx, double doubleTapDistancePx, long doubleTapIntervalMillis,
+                            long longPressMillis, double pinchMinSpanChangePx, double panMinMovePx) {
+  public static GestureConfig defaults();  // 20, 40, 400, 600, 20, 20
+}
+```
+
+| Threshold | Default | Reason |
+|---|---|---|
+| `tapSlopPx` | 20 px | Phase 1 saw about 16 px of jitter in a tap or hold; recommendation was about 20 px. |
+| `doubleTapDistancePx` | 40 px | The second tap landed 7 to 16 px from the first; 40 px leaves room on larger screens. |
+| `doubleTapIntervalMillis` | 400 ms | Common desktop double-click range; not measured in Phase 1. |
+| `longPressMillis` | 600 ms | The spike's 1.2 to 1.4 s was how long the finger was held, not a threshold. 600 ms is closer to OS defaults. |
+| `pinchMinSpanChangePx`, `panMinMovePx` | 20 px each | The same scale as the tap slop. Whichever is passed first decides pan or pinch. |
+
+States and transitions ("slop" = `tapSlopPx` from the down point):
+
+| State | Event | Next state, gestures emitted |
+|---|---|---|
+| Idle | DOWN | Down; arm the long-press deadline |
+| Down | MOVE beyond slop | Dragging; `Drag(BEGIN)`; disarm long press |
+| Down | UP | TapPending; `Tap` (emitted at once, not delayed); arm the double-tap deadline |
+| Down | deadline (long press) | LongPressed; `LongPress(BEGIN)` |
+| Down, Dragging, LongPressed | second DOWN | Multi; `Drag(CANCEL)` or `LongPress(CANCEL)` if one was active |
+| Dragging | MOVE / UP | `Drag(UPDATE)` / `Drag(END)`, then Idle |
+| LongPressed | MOVE beyond slop | Cancelled; `LongPress(CANCEL)` |
+| LongPressed | UP | Idle; `LongPress(END)` (integration acts on END) |
+| TapPending | DOWN within distance and interval | Down, marked "second tap"; its UP emits `DoubleTap` instead of `Tap`, then Idle |
+| TapPending | deadline or a DOWN too far away | Idle (a far DOWN is handled as a new Idle DOWN) |
+| Multi | MOVE | First threshold passed decides: `Pan(BEGIN)` or `Pinch(BEGIN)`, then UPDATEs. Locked until fewer than 2 fingers. |
+| Multi | UP leaving fewer than 2 fingers | `Pan(END)` / `Pinch(END)`; Cancelled until every finger is up (the last finger does not start a drag) |
+| Multi | a third DOWN | Ignored; the first two fingers keep the gesture |
+| any | CANCEL, `reset()` | Cancelled or Idle; the active gesture gets `CANCEL` (nothing for `reset()`) |
+| Cancelled | last UP | Idle |
+
+`Tap` is emitted before a possible `DoubleTap`, the way AWT reports clickCount 1 and then 2. A handler must accept
+`Tap` followed by `DoubleTap`. The Phase 1 emulation hand-over (a second finger taking over emulation, with a position jump)
+looks like UP plus DOWN to a Tier 1 source; the double-tap distance rule keeps it from becoming a double tap.
+
+**Phase 3 tests:** `T/touch/gesture/GestureRecognizerTest` uses `FakeTouchSource` (test scope, in `T/touch/api/`), which
+implements `TouchSource` and has a script builder such as `down(1, 10, 10).at(0).move(1, 40, 10).at(50).up(1).at(80)`.
+The test feeds events and calls `onTick` with scripted times, then compares the recorded `Gesture` list with `equals`.
+There is one test per table row, plus property tests (no event order may throw, and every BEGIN gets an END or CANCEL).
+
+## 5. Platform adapters
+
+### 5.1 Registration, selection, fallback
+
+- `ServiceLoader.load(TouchSource.class)` in integration, only when touch is turned on.
+- Call `probe()` on every source. Pick the available one with the highest `priority()`; ties go to the lower `id()`.
+- None available: integration logs each `id`, `reason` and `detail`, shows one message (§7), and installs nothing.
+  VASSAL keeps today's mouse behaviour exactly.
+- `start` throws, or the source later sends CANCEL and stops: same fallback, with reason `FAILED`.
+
+| Source | Package | Priority | `probe()` is available when |
+|---|---|---|---|
+| Linux Tier 2, XI2 | `platform.linux` | 200 | Phase 5: XToolkit, JNA loads, an XI2.2 touch device exists, and selecting touch on the window works (Phase 1 unknown 1) |
+| Windows | `platform.windows` | 200 | Designed after the Windows spike (§5.3) |
+| Linux Tier 1, emulated pointer | `platform.linux` (uses `platform.awt`) | 100 | The toolkit class is `sun.awt.X11.XToolkit` |
+| none on WLToolkit | (every Linux source) | | never: `UNSUPPORTED_TOOLKIT` when the toolkit class is `sun.awt.wl.WLToolkit` |
+
+### 5.2 Linux
+
+**Tier 1 is built first** (decision 2026-12-29 "Linux Tier 1 first").
+`LinuxEmulatedPointerSource` adds an AWT `MouseListener` and `MouseMotionListener` to each attached window's map views.
+It turns button-1 PRESSED, DRAGGED and RELEASED into DOWN, MOVE and UP for touch id 0, with `pointerEmulated = true`
+on every point. It emits nothing that Swing has not already received, so nothing is counted twice: integration ignores
+gestures whose mouse equivalent already happened (§6).
+Limits, by evidence: one finger only (Phase 1: the second finger is invisible to Java), so no pan or pinch.
+It cannot tell a finger from a mouse (**UNVERIFIED** whether any `MouseEvent` field differs; risk N3).
+
+**Tier 2, second:** `LinuxXi2Source` selects XI2.2 `TouchBegin/Update/End` on the map window through JNA.
+It marks the touch that XI2 flags as `emulating` with `pointerEmulated = true` and every other touch with `false`.
+The window id comes from JNA (`Native.getWindowID`, **UNVERIFIED** with XToolkit). Root coordinates map 1:1 to logical
+pixels at scale 1.0 (Phase 1). Design detail waits for Phase 1 unknown 1: if taking touch ownership stops the core-pointer
+emulation, Tier 2 marks all touches `false` and integration synthesises the tap and drag mouse events too (§6, mode B).
+
+### 5.3 Windows: every claim UNVERIFIED
+
+No Windows spike has run. The working assumptions: Windows sends emulated mouse messages for the primary contact, maps
+press-and-hold to a right-click, and offers `WM_POINTER` or `WM_TOUCH` to a window subclassed through JNA.
+None of these is confirmed for Java's `WToolkit`.
+Until the spike runs, no Windows source is registered and Tier 1 does not claim Windows (risk of duplicate popups).
+**Before the detailed design**, a hardware run must show (same 7-gesture protocol as the Linux spike, stock JDK 21,
+Windows 11 at 100% and 150%):
+
+1. The AWT log per gesture: does a double tap give `clickCount=2`? Does press-and-hold give button 3 or `popupTrigger`? Does pinch give `MOUSE_WHEEL`?
+2. `xOnScreen` against the touch position at 150%: the scale factor and any offset.
+3. A JNA probe on the VASSAL window: does `RegisterTouchWindow` or `WM_POINTER` subclassing deliver every contact, and does it stop the mouse emulation?
+4. Whether edge swipes and system gestures reach the window.
+
+### 5.4 Wayland with WLToolkit
+
+Phase 1: JBR 25.0.4.1's WLToolkit has no `wl_touch` code, and Java received no touch events at all.
+Every Linux source's `probe()` returns `no(UNSUPPORTED_TOOLKIT, "WLToolkit has no wl_touch support")`. VASSAL keeps mouse
+behaviour. The user sees (§7): "Touch input is not available with the Wayland toolkit. Start VASSAL without
+-Dawt.toolkit.name=WLToolkit to use touch." Re-check on each JBR update (Phase 1 unknown 3).
+
+## 6. Integration with VASSAL
+
+Entry point: `VASSAL.touch.integration.TouchSupport`. One call in `Map.addTo` next to the DnD set-up
+(M/build/module/Map.java:958, 971-982) registers the map. It does nothing while touch is off.
+`TouchSupport` owns the source, one `GestureRecognizer` per window, and `TouchGestureBridge implements GestureHandler`.
+The bridge finds the `Map.View` under the gesture's screen point and converts the point (§3). It registers on a map
+only through `Map.addLocalMouseListener` (Map.java:1820) and the view's `add*Listener` methods, so `PrivateMap` keeps
+its listener gating (TB, Unverified items, `PrivateMap.View`).
+
+**Two modes.** Mode A, `pointerEmulated = true` (Tier 1, and the emulating finger in Tier 2): the bridge does nothing for
+gestures whose mouse events Swing already delivered, and acts only where the mouse stream lacks something.
+Mode B, `false`: the bridge also synthesises tap and drag. Mode B is built only once a source needs it (risks U1, N5).
+
+| Gesture | VASSAL action | How (mode A) | Class called |
+|---|---|---|---|
+| Tap | select / click | nothing: the emulated PRESSED and RELEASED already went through `Map.mousePressed` (Map.java:1964) to `KeyBufferer.mousePressed` (MM/KeyBufferer.java:198) | none |
+| Double-tap | expand a stack | post a synthetic `MOUSE_RELEASED`, `clickCount=2`, button 1, through `Map.mouseReleased` (Map.java:2003). Skip it if the last real release already had `clickCount >= 2` (a mouse double-click). | `StackExpander.mouseReleased` (MM/StackExpander.java:57-59). `PieceMover` ignores it: `canHandleEvent` needs `clickCount == 1` (MM/PieceMover.java:1316-1323). |
+| Long press | piece context menu | on `LongPress(END)`, post a synthetic `MOUSE_RELEASED` with `popupTrigger=true`, button 3, at the press point, through Map dispatch. `translateEvent` copies `popupTrigger` (Map.java:1901-1907). It is shown on finger lift, so the lift cannot select a menu item. | `MenuDisplayer.maybePopup` (MM/MenuDisplayer.java:248-252, gate :259) |
+| One-finger drag | move a piece / band-select | nothing: the emulated stream already drives the DnD recognizer (Map.java:971-976) and `PieceMover.dragGestureRecognized` (MM/PieceMover.java:1840), or `KeyBufferer` band-select | none |
+| Two-finger pan | scroll the map | move the `scroll` viewport (Map.java:3885) by `-dx, -dy` in component pixels | `JViewport.setViewPosition` |
+| Pinch | zoom around the fingers | coalesced to one change per EDT turn: `Zoomer.setZoomFactor(start * scale)` (MM/Zoomer.java:649), then `Map.centerAt(Point,int,int)` (Map.java:3325) to keep the centroid under the fingers. Does nothing if `map.getZoomer()` (Map.java:844) is null. | `Zoomer`, `Map` |
+| any `CANCEL` | none | drop pending synthetic events | none |
+
+**Drag-and-drop risk (explicit).**
+
+- **N1:** whether Swing/X11 DnD starts and drops correctly when driven by an emulated finger is **UNVERIFIED**. Phase 1 only showed that AWT gets a DRAGGED stream. This is a hardware hand-back before Phase 4 changes any drag code (§9).
+- If DnD fails, the fallback is PieceMover's legacy path. A press, drag and release that DnD did not consume ends in `performDrop` (MM/PieceMover.java:1367-1371, 1401). It needs a seam that keeps the DnD recognizer from starting for a touch drag. Today the only gate is `mouseListenerStack.isEmpty()` (Map.java:971-976), and pushing a listener would also take the events away from `PieceMover`. The seam is a Phase 4 change, protected by gap 4 tests.
+- **N2:** in Tier 2 the emulating first finger may already have started a piece DnD or a band-select when the second finger lands. Whether a started DnD can be aborted cleanly is unknown; it needs investigation in Phase 5 with hardware.
+- Pinch and pan in mode A therefore depend on N2. Until it is solved, Tier 2 starts pan or pinch only if the second finger lands before the first passed the drag threshold (`GlobalOptions.getDragThreshold`, M/build/module/GlobalOptions.java:889).
+
+Long press on empty map space does nothing, the same as a right-click today: no empty-space popup was found
+(CM "Unknowns"). A zoom-around-a-point method on `Zoomer` may replace the two-call pinch if flicker shows. That would
+change `Zoomer`, so it is protected by the gap 5 `Zoomer` test (§10).
+
+## 7. Preferences and UX
+
+| Key | Type, default | Where | Read by |
+|---|---|---|---|
+| `touchEnabled` | `BooleanConfigurer`, `false` | Global prefs, General tab, next to `windowRemember` (M/preferences/Prefs.java:331-339) | `TouchSupport` (starts or stops the source on change) |
+| `touchLongPressMillis` | `IntConfigurer`, 600 | Global prefs, General tab (Phase 6 may move these to their own tab) | `TouchSupport` -> `GestureConfig` |
+| `touchTapSlop` | `IntConfigurer`, 20 | same | `TouchSupport` -> `GestureConfig` |
+
+- Labels and messages use `Resources.getString` keys `Prefs.touch_*` and `Touch.*` (existing labels: `Prefs.general_tab`). No contractions: "Touch input is not available", not "isn't".
+- How settings reach the layers: integration reads `Prefs.getGlobalPrefs()` (Prefs.java:303). It builds a `GestureConfig` and passes it to the `GestureRecognizer` constructor, and calls `start`/`stop` on the source. Gesture and platform never see `Prefs`.
+- Unavailable: when the user turns touch on, or at startup with touch on, show the reason once in the chat log, and log `detail`. The checkbox stays on, so the setting survives a toolkit change.
+- Mouse-only users: with `touchEnabled = false`, `TouchSupport` registers no listener and loads no service. The behaviour is the same as today, and the gap 1 to 5 tests prove it.
+- Mouse or pen with touch on:
+  - Tier 2 and Windows sources report only touch contacts. Pen and mouse are other devices, so they pass through unchanged (**UNVERIFIED** for pen on this hardware).
+  - Tier 1 cannot tell a mouse from a finger. With Tier 1 on, a mouse hold of 600 ms also opens the menu on release, and a mouse "double click" with up to 40 px between clicks also expands a stack. Both are additive, and the label says so: "Enable touch input (a long press also opens menus for the mouse)".
+
+## 8. Dependencies
+
+| Library | Scope | Why | Licence | Native | Phase | DECISIONS entry |
+|---|---|---|---|---|---|---|
+| ArchUnit (`com.tngtech.archunit:archunit-junit5`) | test | Enforces §2 rules | Apache 2.0 | no | 3 | 2026-12-29 "ArchUnit as a test dependency" |
+| JNA (`net.java.dev.jna:jna`, maybe `jna-platform`) | runtime | XI2 (Linux Tier 2) and Windows pointer APIs without a native build | Apache 2.0 or LGPL 2.1 (dual) | **yes**: ships `libjnidispatch` per OS and CPU | 5, only if Tier 2 or Windows needs it | 2026-12-29 "JNA deferred to Tier 2" |
+
+Neither is in the poms today (CM §8, checked with grep 2026-12-29). Versions are fixed when each is added.
+
+## 9. Risks and open questions
+
+U1 to U6 are the Phase 1 "Still unknown" list. N1 to N9 are new. "HW" means it needs hardware: a hand-back to the human.
+
+| # | Question | Phase | HW | What to capture |
+|---|---|---|---|---|
+| U1 | Does an XI2 touch selection work beside XToolkit, and does ownership stop emulation (double or lost events)? | 5 (Tier 2) | yes | JNA probe log (BadAccess or not) plus the AWT log for a tap and a drag with the probe active |
+| U2 | Is the 150 ms Xorg emulation delay real? | 5 | yes | Xorg steps 1 and 3 without `capture-x11.sh`; AWT and libinput timestamps |
+| U3 | Will JBR WLToolkit support `wl_touch`? | each JBR update; check in 6 | yes | the `-wl` spike steps |
+| U4 | Does `-Dsun.java2d.uiScale` fix HiDPI, and do input coordinates stay right? | 5 | yes | spike at uiScale 2 (Xorg-150) and 1.5 (Wayland-150): `xOnScreen` against XI2 root at the crosshairs |
+| U5 | Does GNOME take three- and four-finger swipes? | 6 | yes | libinput plus AWT log for 3- and 4-finger swipes |
+| U6 | Other hardware, KDE/KWin, other monitor layouts | 6 | yes | the same 7-step protocol |
+| N1 | Does piece DnD work with a finger in today's VASSAL (Tier 1 depends on it)? | before Phase 4 drag work | yes | today's VASSAL on Xorg and XWayland: drag a piece with a finger; does it move, is there a drag image, any `errorLog` exception |
+| N2 | Can a started DnD or band-select be aborted when a second finger lands? | 5 | yes | Tier 2 prototype log: second finger at 0, 100 and 300 ms after the first |
+| N3 | Does any `MouseEvent` field tell a finger from a mouse under XToolkit? | 5 | yes | Tier 1 log of all fields (modifiersEx, button, source component) for a mouse and a finger |
+| N4 | Is the long-press popup on lift usable (no stray selection, no menu shown twice)? | 4 (fake), 5 (HW) | yes | screen recording plus AWT log |
+| N5 | All of Windows (§5.3) | 5 | yes | the Windows spike, §5.3 items 1 to 4 |
+| N6 | Synthetic popup and double-click events through Map dispatch: effects on `KeyBufferer` (selection on a button-3 release) | 4 | no | gap 2 and 3 tests |
+| N7 | Several map windows, and docked maps: attach per window | 4 | no | integration test with two `Map` instances |
+| N8 | Pinch flicker from `setZoomFactor` followed by `centerAt` | 4 (fake), 5 | partly | visual check on hardware |
+| N9 | `PrivateMap` and its listener gating with touch synthetic events | 4 | no | test with a `PrivateMap` that is not set up |
+
+## 10. Phase plan (Phases 3 to 6)
+
+| Phase | Deliverables | Done when (test) | Baseline tests needed |
+|---|---|---|---|
+| 3 | `VASSAL.touch.api` types, `GestureRecognizer`, `GestureConfig`, `FakeTouchSource` (test), ArchUnit dependency and `TouchArchitectureTest` | `GestureRecognizerTest` (one test per §4 row, cancel and second-finger cases) and `TouchArchitectureTest` pass; `./mvnw -q compile` passes with Checkstyle and PMD | **None.** Pure Java, no VASSAL code changed. |
+| 4 | 4a characterisation tests (below), then `TouchSupport`, `TouchGestureBridge`, the `touchEnabled` key (default off), the `Map.addTo` hook, mode A | 4a tests pass on unchanged code first; then bridge tests drive a headless `new Map()` with `FakeTouchSource` for every §6 row; with touch off every 4a test still passes unchanged | Yes, gaps 1 to 4 plus part of gap 5 |
+| 5 | Linux Tier 1 source, then Tier 2 (XI2, JNA) if U1 allows it; Windows after its spike. Order change against CLAUDE.md ("Windows adapter, then Linux adapter"), because the Windows spike has not run. | Unit tests: Mockito `MouseEvent`s into Tier 1 give the expected `TouchEvent`s; selection and fallback tests with fake sources; hardware hand-back checklist (§9) signed off | **None.** Adapters import no VASSAL code (rules 3 and 6), so they cannot change VASSAL behaviour. |
+| 6 | Preference UI, labels, unavailable messages, threshold prefs, docs | Prefs test: configurers registered on General tab, default `false`; toggling starts/stops a fake source; message text has no contractions | **None.** Preferences and UX only, covered by its own tests. |
+
+**Phase 4, step 1: characterisation tests for TB gaps 1 to 4** (TB §3.2), headless, on unchanged VASSAL code, before
+any VASSAL file is edited. They use the `new Map()` plus `mockStatic(GameModule)` harness (TB §0 item 5).
+
+| Gap | First test (TB §3.1) | Phase 4 change it protects |
+|---|---|---|
+| 1. Map dispatch | Headless `new Map()` plus a recording listener; fire `map.mousePressed/Released`; assert point, order, clickCount, popupTrigger, stack before multicaster (area A) | Synthetic double-click and popup events sent through Map dispatch; the `TouchSupport` local listener |
+| 2. KeyBufferer | Mock `Map`; `KeyBufferer.mousePressed/Released` for click, shift, ctrl-toggle, empty space, band-select (area C) | The synthetic button-3 and clickCount=2 releases must not change the selection (N6) |
+| 3. MenuDisplayer.maybePopup | `maybePopup` with popupTrigger true/false, alt/shift, lasso (area E) | Long press -> popup |
+| 4. PieceMover legacy mouse path | Press, drag, release into `PieceMover` with a stub `Map`; override `performDrop`; assert `canHandleEvent`, `isClick`, threshold (area D) | The synthetic clickCount=2 release must not drop; the legacy-drag seam if N1 fails |
+| 5 (part). StackExpander, Zoomer | `StackExpander.mouseReleased` with clickCount 1 against 2 on a real `Stack` (area F); `Zoomer.setZoomFactor`/`getZoomFactor` plus `centerAt` (area G, without the wheel part) | Double-tap -> expand; pinch -> zoom (and a later zoom-around-point method) |
+
+Gap 5 is included because the design feeds `StackExpander` (double-tap) and calls `Zoomer` (pinch). No extraction is needed:
+`StackExpander` is a plain listener, and pinch uses `setZoomFactor`, not the Ctrl+wheel lambda. The `Zoomer` wheel and
+`ScrollPane` wheel parts of gap 5 are left out, because pan moves the viewport directly and the design touches neither wheel path.
+Run the TB §3.4 "Always" set before and after each Phase 4 step.
