@@ -365,7 +365,7 @@ public class KeyBuffererTest {
   /**
    * Characterises current behaviour: a button-3 press on an unselected piece
    * clears the selection and selects that piece alone, even in an unexpanded
-   * stack (MM/KeyBufferer.java:256-263).
+   * stack (MM/KeyBufferer.java:252-274).
    */
   @Test
   public void buttonThreePressSelectsOnlyThatPiece() {

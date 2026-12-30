@@ -66,7 +66,7 @@ import org.mockito.Mockito;
  * {@code popup.show} ({@code createPopup} is public static), so the static
  * {@code createPopup} is stubbed to return a mock {@link JPopupMenu} and
  * recorded. {@code show} runs only when the view says it is showing
- * (MM/MenuDisplayer.java:349), and the view is a mock.</p>
+ * (MM/MenuDisplayer.java:348), and the view is a mock.</p>
  */
 public class MenuDisplayerTest {
 
@@ -350,7 +350,7 @@ public class MenuDisplayerTest {
 
   /**
    * Characterises current behaviour: the event is consumed once the gates are
-   * passed, even if no popup could be built (MM/MenuDisplayer.java:324-356).
+   * passed, even if no popup could be built (MM/MenuDisplayer.java:324-357).
    */
   @Test
   public void triggerConsumesEvenWhenNoPopupIsBuilt() {

@@ -316,7 +316,7 @@ public class MapMouseDispatchTest {
   /**
    * Characterises current behaviour: the gate tests the component point
    * against the view bounds after adding the view origin, and the release
-   * still marks this map active (Map.java:2007-2011, 2026).
+   * still marks this map active (Map.java:2009-2011, 2024).
    */
   @Test
   public void releaseOutsideViewBoundsStillSetsActiveMap() {
@@ -328,7 +328,7 @@ public class MapMouseDispatchTest {
   /**
    * Characterises current behaviour: the release gate uses the zoom-free
    * component point, so a zoomed map forwards by component size, not map size
-   * (Map.java:2007-2011).
+   * (Map.java:2009-2011).
    */
   @Test
   public void releaseGateUsesComponentPointWhenZoomed() {
@@ -399,7 +399,7 @@ public class MapMouseDispatchTest {
   /**
    * Characterises current behaviour: with no active map, the clearing loop
    * compares {@code p.getMap() == null} and so removes selected pieces that
-   * are on no map (Map.java:1966-1977).
+   * are on no map (Map.java:1966-1977, comparison at 1973).
    */
   @Test
   public void pressWithNoActiveMapRemovesPiecesOnNoMap() {

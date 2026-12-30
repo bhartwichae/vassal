@@ -362,7 +362,7 @@ public class PieceMoverMouseTest {
    * Characterises current behaviour: a main-button release with no press
    * before it calls {@code performDrop}, because {@code isClick} returns false
    * when {@code dragBegin} is null, and "not a click" means drop
-   * (MM/PieceMover.java:1331-1333, 1368-1371). A synthetic clickCount=1
+   * (MM/PieceMover.java:1332, 1368-1371). A synthetic clickCount=1
    * release without its press would therefore reach {@code performDrop};
    * with an empty DragBuffer {@code movePieces} has nothing to move (not
    * tested here).

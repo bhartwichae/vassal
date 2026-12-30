@@ -153,7 +153,7 @@ public class ZoomerTest {
 
   /**
    * Characterises current behaviour: a factor within 0.005 of a predefined
-   * level snaps to that level (MM/Zoomer.java:168-175). A slow pinch that
+   * level snaps to that level (MM/Zoomer.java:166-177). A slow pinch that
    * starts at 1.0 does not leave 1.0 until the factor differs by 0.005.
    */
   @Test
@@ -199,7 +199,7 @@ public class ZoomerTest {
 
   /**
    * Characterises current behaviour: setZoomFactor turns the auto-centre
-   * update off and nothing in Zoomer turns it on again (MM/Zoomer.java:628),
+   * update off and nothing in Zoomer turns it on again (MM/Zoomer.java:630),
    * so after a zoom a clamped centerAt keeps the requested preferred centre.
    * Only the scroll-pane wheel handlers clear the flag (TEST_BASELINE area G).
    */
