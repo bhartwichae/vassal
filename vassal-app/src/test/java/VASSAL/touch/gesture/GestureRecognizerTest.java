@@ -502,6 +502,30 @@ public class GestureRecognizerTest {
     assertATapWorksAt(1000);
   }
 
+  @Test
+  public void aHandlerThrowingOnTheLongPressCancelFromASecondDownLeavesNoLongPressOpen() {
+    throwOnFirst(g -> g instanceof Gesture.LongPress && ((Gesture.LongPress) g).phase() == Phase.CANCEL);
+    play(script().down(1, 10, 10).at(0).tick(600));
+    assertThrows(IllegalStateException.class, () -> play(script().down(2, 110, 10).at(700)));
+    out.clear();
+    play(script().up(1).at(750).up(2).at(760));
+    assertTrue(out.stream().noneMatch(g -> g instanceof Gesture.LongPress), () -> "late long press: " + out);
+    assertEquals(OptionalLong.empty(), r.nextDeadline());
+    assertATapWorksAt(1000);
+  }
+
+  @Test
+  public void aHandlerThrowingOnTheDragCancelFromASecondDownLeavesNoDragOpen() {
+    throwOnFirst(g -> g instanceof Gesture.Drag && ((Gesture.Drag) g).phase() == Phase.CANCEL);
+    play(script().down(1, 10, 10).at(0).move(1, 50, 10).at(20));
+    assertThrows(IllegalStateException.class, () -> play(script().down(2, 150, 10).at(30)));
+    out.clear();
+    play(script().up(1).at(40).up(2).at(50));
+    assertTrue(out.stream().noneMatch(g -> g instanceof Gesture.Drag), () -> "late drag: " + out);
+    assertEquals(OptionalLong.empty(), r.nextDeadline());
+    assertATapWorksAt(1000);
+  }
+
   // --- An UP away from the last MOVE (a source that coalesces moves) ---
 
   @Test

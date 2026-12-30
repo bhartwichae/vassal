@@ -212,14 +212,19 @@ public final class GestureRecognizer {
     case DOWN:
       enterMulti(p);
       break;
-    case DRAGGING:
-      emit(new Gesture.Drag(Phase.CANCEL, downX, downY, primary().x(), primary().y(), t, emulated));
+    case DRAGGING: {
+      // change state before emitting, so a handler that throws on the CANCEL cannot leave the drag open
+      final Gesture cancel = new Gesture.Drag(Phase.CANCEL, downX, downY, primary().x(), primary().y(), t, emulated);
       enterMulti(p);
+      emit(cancel);
       break;
-    case LONG_PRESSED:
-      emit(new Gesture.LongPress(Phase.CANCEL, primary().x(), primary().y(), t, emulated));
+    }
+    case LONG_PRESSED: {
+      final Gesture cancel = new Gesture.LongPress(Phase.CANCEL, primary().x(), primary().y(), t, emulated);
       enterMulti(p);
+      emit(cancel);
       break;
+    }
     default:
       // MULTI: a third finger is ignored; CANCELLED: ignored until every finger is up
       break;
