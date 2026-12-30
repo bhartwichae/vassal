@@ -43,7 +43,7 @@ range, or a worktree path. If none is named, review the current branch against `
 
 ## Rules
 - Do not edit, create, commit or push anything. Bash is for `git diff`, `git log`, `git show` and, if a claim
-  needs it, the narrowest test run from CLAUDE.md (output to a scratch file, grep for `FAIL|ERROR|BUILD`).
+  needs it, the narrowest test run from CLAUDE.md (output to a scratch file, grep for `FAIL|ERROR|BUILD|Exception in thread`).
 - Verify each finding before you report it: cite the document line and the code line. Mark a finding you
   could not confirm as "not verified". Do not invent APIs or behaviour.
 - A spec that is itself wrong or silent is a finding for the human, not something to fix in the review.
