@@ -365,6 +365,8 @@ Verified by running (2026-12-29):
 
   Gotcha: the coverage tool runs what is already compiled. The first `GestureReplayTest` run failed with `ClassNotFoundException` because the class was missing from `target/test-classes`; build first (IntelliJ Build Project, or `./mvnw -q test-compile -pl vassal-app`).
 
+- **Full suite after Phase 4a (2026-12-30, branch `touch-phase4a` at `901de70b6`, merged into `touch-support` as `e8c0d98ad`):** `./mvnw test`, run by the human in the worktree `~/git/vassal-touch-phase4a`. Reported as passing, with no failures. Exact counts were not captured, and the worktree and its surefire reports have since been removed. The total is not derived here: since the 1057-test run above, `GestureReplayTest` and the test-writer calibration tests were added, as well as the 101 Phase 4a tests. Read the total from `vassal-app/target/surefire-reports/TEST-*.xml` at the next full run.
+
 Still unverified:
 
 - What `DragSource.isDragImageSupported()` returns headless. CI is headless and passes, but no test reads this value.
