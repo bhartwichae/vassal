@@ -62,8 +62,8 @@ public class TouchArchitectureRulesCanFailTest {
   }
 
   @Test
-  public void rule2GestureUsesOnlyApiAndJavaBase() {
-    final ArchRule rule = TouchArchitectureTest.RULE_2_GESTURE_USES_ONLY_API_AND_JAVA_BASE;
+  public void rule2GestureUsesOnlyApiAndCoreJava() {
+    final ArchRule rule = TouchArchitectureTest.RULE_2_GESTURE_USES_ONLY_API_AND_CORE_JAVA;
     assertFails(rule, GestureFixtures.UsesAwt.class);
     assertFails(rule, GestureFixtures.UsesReflection.class);
     assertFails(rule, GestureFixtures.LoadsClassByName.class);
@@ -72,6 +72,12 @@ public class TouchArchitectureRulesCanFailTest {
     assertFails(rule, GestureFixtures.LoadsClassThroughASubclass.class);
     assertFails(rule, GestureFixtures.UsesMethodHandles.class);
     assertFails(rule, GestureFixtures.UsesVassal.class);
+    assertFails(rule, GestureFixtures.ReadsTheClock.class);
+    assertFails(rule, GestureFixtures.ReadsTheClockThroughJavaTime.class);
+    assertFails(rule, GestureFixtures.StartsAThread.class);
+    assertFails(rule, GestureFixtures.StartsAProcess.class);
+    assertFails(rule, GestureFixtures.UsesFiles.class);
+    assertFails(rule, GestureFixtures.UsesTheNetwork.class);
     assertPasses(rule, GestureFixtures.Clean.class);
   }
 

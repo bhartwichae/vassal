@@ -20,7 +20,9 @@ package VASSAL.touch.gesture.archfixture;
 import java.awt.Point;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Method;
-import java.net.URLClassLoader;
+import java.net.Socket;
+import java.nio.file.Path;
+import java.time.Instant;
 
 import VASSAL.Info;
 import VASSAL.touch.api.TouchPoint;
@@ -69,14 +71,54 @@ public final class GestureFixtures {
 
   /** Breaks rule 2: gesture loads a class through a ClassLoader subclass. */
   public static final class LoadsClassThroughASubclass {
-    public Class<?> load(URLClassLoader loader) throws ClassNotFoundException {
+    public Class<?> load(Loader loader) throws ClassNotFoundException {
       return loader.loadClass("java.awt.Point");
+    }
+
+    /** A loader in java.lang terms only, so the loadClass call is the only thing that breaks rule 2. */
+    public static class Loader extends ClassLoader {
     }
   }
 
   /** Breaks rule 2: gesture uses method handles. */
   public static final class UsesMethodHandles {
     public MethodHandles.Lookup lookup;
+  }
+
+  /** Breaks rule 2: gesture reads the clock. */
+  public static final class ReadsTheClock {
+    public long now() {
+      return System.nanoTime();
+    }
+  }
+
+  /** Breaks rule 2: gesture reads the clock through java.time. */
+  public static final class ReadsTheClockThroughJavaTime {
+    public Instant now() {
+      return Instant.now();
+    }
+  }
+
+  /** Breaks rule 2: gesture starts a thread. */
+  public static final class StartsAThread {
+    public void start(Runnable task) {
+      new Thread(task).start();
+    }
+  }
+
+  /** Breaks rule 2: gesture starts a process. */
+  public static final class StartsAProcess {
+    public ProcessBuilder process;
+  }
+
+  /** Breaks rule 2: gesture uses files. */
+  public static final class UsesFiles {
+    public Path path;
+  }
+
+  /** Breaks rule 2: gesture uses the network. */
+  public static final class UsesTheNetwork {
+    public Socket socket;
   }
 
   /** Breaks rules 2 and 6: gesture uses VASSAL code outside VASSAL.touch. */

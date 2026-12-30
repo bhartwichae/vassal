@@ -220,6 +220,19 @@ same result as if the source had sent that MOVE.
 **Why:** found in review. Coordinates near `Double.MAX_VALUE` can still make a centroid or delta infinite; real screens are far from
 that, so it is left alone.
 
+## 2026-12-30: Rule 2 narrowed to core Java with no clock, thread or OS classes (Phase 3)
+
+**Phase:** 3 (Gesture recognizer)
+**Depends on:** 2026-12-30 Review fixes: rules proven to fail, no reflection in gesture, wrap-safe deadlines (Phase 3)
+**Decision:** rule 2 allows `gesture` only `api` and the packages `java.lang`, `java.util` and `java.util.function`, without
+subpackages (as rule 1 does for `api`), and bans `System`, `Runtime`, `ProcessBuilder`, `Process`, `ProcessHandle`, `Thread` and its
+subclasses, `Timer`, `TimerTask`, `Date` and `Calendar` and its subclasses. The `Class.forName`, `Class.newInstance` and `loadClass`
+bans stay. `TouchArchitectureRulesCanFailTest` has a failing fixture for the clock (`System.nanoTime`, `Instant.now`), a thread, a
+process, files and the network. DESIGN.md §2 rule 2 says so; its Status line lists the amendments made after approval.
+**Why:** found in the second review. Allowing all of `java.lang..`, `java.io..`, `java.net..` and `java.nio..` left the CLAUDE.md
+"no OS API" rule and the §4 "never reads a clock" rule to review alone. The recognizer needs nothing outside the allowed set, so
+ArchUnit can now enforce both.
+
 ## 2026-12-30: Agent roles became session modes; a Reviewer agent is added (Phase 3)
 
 **Phase:** 3 (Gesture recognizer)

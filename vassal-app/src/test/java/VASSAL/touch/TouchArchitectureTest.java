@@ -17,6 +17,11 @@
  */
 package VASSAL.touch;
 
+import java.util.Calendar;
+import java.util.Date;
+import java.util.Timer;
+import java.util.TimerTask;
+
 import VASSAL.touch.api.Gesture;
 import VASSAL.touch.api.GestureHandler;
 
@@ -27,6 +32,7 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.CompositeArchRule;
 
 import static com.tngtech.archunit.base.DescribedPredicate.alwaysTrue;
+import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaCall.Predicates.target;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.belongToAnyOf;
@@ -63,18 +69,19 @@ public class TouchArchitectureTest {
     .because("api depends on nothing outside java.lang, java.util, java.util.function, " + SEE + "1");
 
   @ArchTest
-  static final ArchRule RULE_2_GESTURE_USES_ONLY_API_AND_JAVA_BASE = CompositeArchRule
+  static final ArchRule RULE_2_GESTURE_USES_ONLY_API_AND_CORE_JAVA = CompositeArchRule
     .of(classes().that().resideInAPackage(GESTURE)
       .should().onlyDependOnClassesThat(
-        resideInAnyPackage(API, GESTURE, "java.io..", "java.lang..", "java.math..", "java.net..", "java.nio..",
-          "java.security..", "java.text..", "java.time..", "java.util..")
-          .and(resideOutsideOfPackages("java.lang.invoke..", "java.lang.reflect..", "java.util.logging..",
-            "java.util.prefs.."))))
+        resideInAnyPackage(API, GESTURE, "java.lang", "java.util", "java.util.function")
+          .and(not(belongToAnyOf(System.class, Runtime.class, ProcessBuilder.class, Process.class,
+            ProcessHandle.class, Timer.class, TimerTask.class, Date.class)
+            .or(assignableTo(Thread.class)).or(assignableTo(Calendar.class))))))
     .and(noClasses().that().resideInAPackage(GESTURE)
       .should().callMethodWhere(target(owner(type(Class.class))).and(target(nameMatching("forName|newInstance"))))
       .orShould().callMethodWhere(target(owner(assignableTo(ClassLoader.class))).and(target(name("loadClass")))))
-    .because("gesture depends only on api and java.base: no java.awt, javax.swing, other VASSAL code, JNA, "
-      + "sun or jdk.internal, and no reflection or loading classes by name to get around this, " + SEE + "2");
+    .because("gesture depends only on api, java.lang, java.util and java.util.function: no java.awt, javax.swing, "
+      + "other VASSAL code, JNA, files, network, clock, threads or processes, and no reflection or loading classes "
+      + "by name to get around this, " + SEE + "2");
 
   @ArchTest
   static final ArchRule RULE_3_PLATFORM_USES_NO_VASSAL_INTERNALS = noClasses().that().resideInAPackage(PLATFORM)

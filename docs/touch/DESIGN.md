@@ -1,6 +1,8 @@
 # Touch support: design (Phase 2)
 
 Status: **Approved** (2026-12-29). Phase 3 starts only after the human approves this document.
+Amended after approval, each through a DECISIONS.md entry: §2 rule 2 (reflection ban, then narrowed to core Java) and the §4 row
+"Down, LongPressed | UP beyond slop". The human accepted these amendments on 2026-12-30.
 Sources: `CLAUDE.md`, `DECISIONS.md` (Phase 1 entry 2026-12-12 and the Phase 2 entries), `CODEBASE_MAP.md` (CM),
 `TEST_BASELINE.md` (TB). Abbreviations: M = `vassal-app/src/main/java/VASSAL`, MM = `M/build/module/map`,
 T = `vassal-app/src/test/java/VASSAL`. **UNVERIFIED** marks a claim that no test or hardware run has checked yet.
@@ -33,7 +35,7 @@ That line is the only file outside the new adapter package that a new OS touches
 **Enforcement:** `T/touch/TouchArchitectureTest.java` (vassal-app, ArchUnit with JUnit 5, test scope). One rule per line:
 
 1. `api` depends on nothing outside `java.lang`, `java.util`, `java.util.function`.
-2. `gesture` depends only on `api` and `java.base`. It uses no `java.awt..`, no `javax.swing..`, no `VASSAL..` outside `VASSAL.touch.api`, no `com.sun.jna..`, `sun..` or `jdk.internal..`, and no reflection to get around this: no `java.lang.reflect..` or `java.lang.invoke..`, and no `Class.forName`, `Class.newInstance` or `loadClass` on any `ClassLoader`.
+2. `gesture` depends only on `api` and the packages `java.lang`, `java.util` and `java.util.function` (not their subpackages). So it uses no `java.awt..`, `javax.swing..`, `VASSAL..` outside `VASSAL.touch.api`, `com.sun.jna..`, `sun..`, `jdk.internal..`, files, network or `java.time..`. In those packages it uses no `System`, `Runtime`, `ProcessBuilder`, `Process`, `ProcessHandle`, `Thread`, `Timer`, `TimerTask`, `Date` or `Calendar`, so it cannot read a clock, start a thread or process, or reach the OS. No reflection gets around this: no `Class.forName`, `Class.newInstance` or `loadClass` on any `ClassLoader`.
 3. `platform..` uses no `VASSAL..` outside `VASSAL.touch.api` and `VASSAL.touch.platform..`.
 4. `platform..` does not depend on `gesture`, `Gesture` or `GestureHandler`. A platform adapter cannot see gesture types, so it cannot contain gesture logic.
 5. `platform.<os>` packages do not depend on each other. Each may use `platform.awt`.
