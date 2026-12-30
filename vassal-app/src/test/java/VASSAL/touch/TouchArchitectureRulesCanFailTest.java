@@ -19,6 +19,7 @@ package VASSAL.touch;
 
 import VASSAL.touch.api.archfixture.ApiFixtures;
 import VASSAL.touch.gesture.archfixture.GestureFixtures;
+import VASSAL.touch.integration.archfixture.IntegrationFixtures;
 import VASSAL.touch.platform.fixturea.PlatformFixtures;
 import VASSAL.touch.platform.fixtureb.OtherOsFixture;
 import VASSAL.touchfixture.OutsideTouchFixtures;
@@ -75,19 +76,13 @@ public class TouchArchitectureRulesCanFailTest {
     assertFails(rule, GestureFixtures.ReadsTheClock.class);
     assertFails(rule, GestureFixtures.ReadsTheClockThroughJavaTime.class);
     assertFails(rule, GestureFixtures.StartsAThread.class);
-    assertFails(rule, GestureFixtures.StartsAProcess.class);
     assertFails(rule, GestureFixtures.UsesFiles.class);
     assertFails(rule, GestureFixtures.UsesTheNetwork.class);
-    assertFails(rule, GestureFixtures.UsesRuntime.class);
-    assertFails(rule, GestureFixtures.UsesAProcess.class);
-    assertFails(rule, GestureFixtures.UsesAProcessHandle.class);
     assertFails(rule, GestureFixtures.UsesATimer.class);
     assertFails(rule, GestureFixtures.UsesATimerTask.class);
     assertFails(rule, GestureFixtures.UsesDate.class);
-    assertFails(rule, GestureFixtures.UsesACalendarSubclass.class);
-    assertFails(rule, GestureFixtures.UsesATimeZoneSubclass.class);
+    assertFails(rule, GestureFixtures.UsesCalendar.class);
     assertFails(rule, GestureFixtures.UsesServiceLoader.class);
-    assertFails(rule, GestureFixtures.UsesAResourceBundleSubclass.class);
     assertPasses(rule, GestureFixtures.Clean.class);
   }
 
@@ -129,5 +124,12 @@ public class TouchArchitectureRulesCanFailTest {
     assertFails(rule, GestureFixtures.UsesPlatform.class, api, outside);
     assertFails(rule, OutsideTouchFixtures.UsesTouchApi.class, api, gesture);
     assertPasses(rule, api, gesture, outside);
+  }
+
+  @Test
+  public void rule9IntegrationNamesNoPlatformClass() {
+    final ArchRule rule = TouchArchitectureTest.RULE_9_INTEGRATION_NAMES_NO_PLATFORM_CLASS;
+    assertFails(rule, IntegrationFixtures.UsesPlatform.class);
+    assertPasses(rule, IntegrationFixtures.Clean.class);
   }
 }

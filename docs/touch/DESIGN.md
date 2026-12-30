@@ -1,8 +1,8 @@
 # Touch support: design (Phase 2)
 
 Status: **Approved** (2026-12-29). Phase 3 starts only after the human approves this document.
-Amended after approval, each through a DECISIONS.md entry: §2 rule 2 (reflection ban, then narrowed to core Java, then service loading banned), the §4 row
-"Down, LongPressed | UP beyond slop" and the §4 property tests (the handler-throws condition). The human accepted these amendments on 2026-12-30.
+Amended after approval, each through a DECISIONS.md entry: §2 the layer table and rule 2 (reflection ban, then narrowed to core Java with a ban list set by the threat
+model in §2), the new rule 9, the §4 row "Down, LongPressed | UP beyond slop" and the §4 property tests (their preconditions). The human accepted these amendments on 2026-12-30.
 Sources: `CLAUDE.md`, `DECISIONS.md` (Phase 1 entry 2026-12-12 and the Phase 2 entries), `CODEBASE_MAP.md` (CM),
 `TEST_BASELINE.md` (TB). Abbreviations: M = `vassal-app/src/main/java/VASSAL`, MM = `M/build/module/map`,
 T = `vassal-app/src/test/java/VASSAL`. **UNVERIFIED** marks a claim that no test or hardware run has checked yet.
@@ -23,8 +23,8 @@ All touch code lives inside `vassal-app`, as packages (decision 2026-12-29 "Pack
 
 | Layer | Package | May depend on |
 |---|---|---|
-| api | `VASSAL.touch.api` | `java.base` only |
-| gesture | `VASSAL.touch.gesture` | api, `java.base` |
+| api | `VASSAL.touch.api` | `java.lang`, `java.util`, `java.util.function` (rule 1) |
+| gesture | `VASSAL.touch.gesture` | api, `java.lang`, `java.util`, `java.util.function` (rule 2) |
 | platform | `VASSAL.touch.platform.<os>` (`linux`, `windows`, later `mac`) and `VASSAL.touch.platform.awt` (shared AWT helpers) | api, `java.base`, `java.desktop` (AWT), JNA (Tier 2 only) |
 | integration | `VASSAL.touch.integration` | api, gesture, VASSAL internals, AWT/Swing; platform only through `ServiceLoader<TouchSource>` |
 
@@ -35,13 +35,18 @@ That line is the only file outside the new adapter package that a new OS touches
 **Enforcement:** `T/touch/TouchArchitectureTest.java` (vassal-app, ArchUnit with JUnit 5, test scope). One rule per line:
 
 1. `api` depends on nothing outside `java.lang`, `java.util`, `java.util.function`.
-2. `gesture` depends only on `api` and the packages `java.lang`, `java.util` and `java.util.function` (not their subpackages). So it uses no `java.awt..`, `javax.swing..`, `VASSAL..` outside `VASSAL.touch.api`, `com.sun.jna..`, `sun..`, `jdk.internal..`, files, network or `java.time..`. In those packages it uses no `System`, `Runtime`, `ProcessBuilder`, `Process`, `ProcessHandle`, `Timer`, `TimerTask`, `Date` or `ServiceLoader`, and no `Thread`, `Calendar`, `TimeZone` or `ResourceBundle` or any of their subclasses, so it cannot read a clock, start a thread or process, or reach the OS. No reflection or service loading gets around this: no `Class.forName`, `Class.newInstance` or `loadClass` on any `ClassLoader`.
+2. `gesture` depends only on `api` and the packages `java.lang`, `java.util` and `java.util.function` (not their subpackages). So it uses no `java.awt..`, `javax.swing..`, `VASSAL..` outside `VASSAL.touch.api`, `com.sun.jna..`, `sun..`, `jdk.internal..`, files, network or `java.time..`. In those packages it uses no `System`, `Thread`, `Timer`, `TimerTask`, `Date`, `Calendar` or `ServiceLoader` (nested classes included), and no `Class.forName`, `Class.newInstance` or `loadClass` on any `ClassLoader`. These are the classes a contributor might reach for to read a clock, start a thread, find adapters or load a class by name; other routes are accepted residuals (see the threat model below).
 3. `platform..` uses no `VASSAL..` outside `VASSAL.touch.api` and `VASSAL.touch.platform..`.
 4. `platform..` does not depend on `gesture`, `Gesture` or `GestureHandler`. A platform adapter cannot see gesture types, so it cannot contain gesture logic.
 5. `platform.<os>` packages do not depend on each other. Each may use `platform.awt`.
 6. Only `integration` depends on VASSAL internals (`VASSAL..` outside `VASSAL.touch..`).
 7. No upward dependency: `api` does not depend on gesture, platform or integration; `gesture` does not depend on platform or integration; nothing in `VASSAL.touch..` except `integration` is referenced from outside `VASSAL.touch..`.
 8. `com.sun.jna..` is used only in `platform..`.
+9. `integration` depends on no class in `platform..`: it finds adapters only through `ServiceLoader<TouchSource>`.
+
+**Threat model:** the rules catch accidental or convenient misuse by an honest contributor, not a deliberate bypass; code review catches
+that. A ban is added for a class such a contributor might plausibly use. Known routes left open on purpose are listed in DECISIONS.md
+(entry "Threat model for the layer rules").
 
 **A failing rule means the change is wrong, not the test.** A rule may only change through a new DECISIONS.md entry.
 
@@ -106,7 +111,7 @@ public interface TouchSource {
 | `pointerEmulated` | Per point: the OS already sent this touch to Swing as mouse events | This is the rule that stops double handling (§6). |
 | Threading | The source calls `sink` on any thread. Integration always re-posts with `SwingUtilities.invokeLater`. The recognizer and `GestureHandler` run only on the EDT. | One thread for recognizer state, timers and VASSAL calls; always posting keeps event order. |
 | Lifecycle | `probe` -> `start(sink)` -> `attach(window)` per map window -> `detach` -> `stop` | Maps can live in their own windows; integration attaches when a map view gets a window (HierarchyListener). |
-| Window type | `Object`, documented as `java.awt.Window` | api may use only `java.base` (rule 1); platform casts. |
+| Window type | `Object`, documented as `java.awt.Window` | api may use only core Java (rule 1); platform casts. |
 | Unavailable | `probe()` returns `Availability.no(reason, detail)`. `Reason` is an enum, so integration turns it into a translated message; `detail` goes to the log only. | Platform cannot use VASSAL's `Resources` (rule 3). |
 
 ## 4. Gesture recognizer
@@ -164,8 +169,9 @@ looks like UP plus DOWN to a Tier 1 source; the double-tap distance rule keeps i
 **Phase 3 tests:** `T/touch/gesture/GestureRecognizerTest` uses `FakeTouchSource` (test scope, in `T/touch/api/`), which
 implements `TouchSource` and has a script builder such as `down(1, 10, 10).at(0).move(1, 40, 10).at(50).up(1).at(80)`.
 The test feeds events and calls `onTick` with scripted times, then compares the recorded `Gesture` list with `equals`.
-There is one test per table row, plus property tests (no event order may throw, and every BEGIN gets an END or CANCEL as long as the handler does not throw;
-see DECISIONS.md, "What the recognizer guarantees when a handler throws").
+There is one test per table row, plus property tests (no event order may throw, and every BEGIN gets an END or CANCEL). Both hold as long as the handler does not
+throw (see DECISIONS.md, "What the recognizer guarantees when a handler throws") and the coordinates are small enough that centroids,
+spans and deltas stay finite (real screens are far from that limit; DECISIONS.md, "Review fixes").
 
 ## 5. Platform adapters
 

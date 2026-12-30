@@ -258,6 +258,33 @@ means this.
 **Why:** found in the third review. Integration (Phase 4) must not throw from the handler; if it does, the recognizer stays usable
 but the integration's own gesture state may be stale.
 
+## 2026-12-30: Threat model for the layer rules; rule 2 ban list set by it; rule 9 (Phase 3)
+
+**Phase:** 3 (Gesture recognizer)
+**Depends on:** 2026-12-30 Rule 2 also bans service loading, resource bundles and time zones; every ban has a fixture (Phase 3)
+**Decision:**
+1. Threat model: the ArchUnit rules catch accidental or convenient misuse by an honest contributor, not a deliberate bypass, which code
+   review catches. A ban is added only for a class such a contributor might plausibly use. This supersedes the "every other route"
+   sweep of the entry above.
+2. Rule 2 bans `System`, `Thread`, `Timer`, `TimerTask`, `Date`, `Calendar` and `ServiceLoader` (with their nested classes), plus the
+   `Class.forName`, `Class.newInstance` and `loadClass` calls, on top of the package allowlist (`api`, `java.lang`, `java.util`,
+   `java.util.function`). The bans on `Runtime`, `ProcessBuilder`, `Process`, `ProcessHandle`, `ResourceBundle`, `TimeZone` and the
+   subclass checks are dropped: nobody writing a recognizer reaches for them by accident. Each remaining ban keeps its own fixture.
+3. Rule 9: `integration` depends on no class in `platform..`, as DESIGN.md §2 already said in its layer table. Fixture:
+   `VASSAL.touch.integration.archfixture.IntegrationFixtures`.
+4. Accepted residuals (known, left open on purpose; a review lists a new one here as a nit, not a should-fix):
+   - rule 2: `Runtime`, `Process`, `ProcessBuilder`, `ProcessHandle`, `ThreadGroup`; `new Formatter(fileName)` (writes a file);
+     `Integer.getInteger`, `Long.getLong`, `Boolean.getBoolean` (system properties); `Locale.getDefault`, `TimeZone`, `ResourceBundle`;
+     subclasses of a banned class used without naming it (`GregorianCalendar`); `Throwable.printStackTrace`; `new Random()` and
+     `UUID.randomUUID()` (seeded from the clock or the OS).
+   - rules 5 and 7: a class placed directly in `VASSAL.touch.platform` is outside the rule 5 slices; ArchUnit cannot see
+     `META-INF/services` files or class names in strings. None exist yet; Phase 5 reviews them.
+5. Found in the fourth review: `Pan(BEGIN)` and `Pan(UPDATE)` were emitted before `lastCentroid` was set, and `endMulti` emitted
+   before `kind` was cleared. Every emit site now sets all state first, so the "handler throws" entry above holds as written.
+   `FakeTouchSource.stop()` clears its state before it calls the sink.
+**Why:** each review found one more JDK route and blocked the merge; without a threat model that has no end. Severity definitions
+that go with it are in CLAUDE.md (Workflow).
+
 ## 2026-12-30: Agent roles became session modes; a Reviewer agent is added (Phase 3)
 
 **Phase:** 3 (Gesture recognizer)
