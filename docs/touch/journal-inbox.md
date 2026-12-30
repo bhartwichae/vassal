@@ -120,3 +120,50 @@ Next task: start with `/clear` (Phase 4b).
 **Sources:** /tmp/vassal-test.log (the user's run), EdtGameModule.java, ZoomerTest.java, MapMouseDispatchTest.java, docs/touch/TEST_BASELINE.md, docs/touch/FOLLOWUPS.md.
 
 Next task: start with `/clear` (Phase 4b).
+
+## 2026-12-30 · How to build and run VASSAL from this repo · Phase: none (tooling; branch is at Phase 4a)
+**Prompt** (verbatim):
+> how do I run vassal from this build?
+**Outcome:** The agent got the commands from the Makefile (`Makefile:42`, `:119-121`) and `dist/linux/VASSAL.sh:200`. No files changed, no commits.
+- Build: `./mvnw -q clean package -DskipTests=true -Dcheckstyle.skip=true -Dspotbugs.skip=true -Dmaven.javadoc.skip=true -Dasciidoctor.skip=true -Dclirr.skip=true` (the jars land in `release-prepare/target/lib`)
+- Run: `java -Duser.home="$HOME" -classpath "release-prepare/target/lib/*" VASSAL.launch.ModuleManager` (other entry points: `VASSAL.launch.Player`, `VASSAL.launch.Editor`)
+- The user ran both and confirmed they work (user's note). The agent did not run them.
+**Surprises:** `docs/touch/CODEBASE_MAP.md` covers building and testing but not running the app. The agent had to read the Makefile and the launcher script.
+**Lesson:** The release launcher (`VASSAL.sh`) is just `java -classpath Vengine.jar <entry>`, so a dev build runs straight from the Maven output folder.
+**Tip:** For a debugger, make an IntelliJ Application run configuration with main class `VASSAL.launch.ModuleManager` in module `vassal-app` (not verified).
+**Watch out:** Build from the worktree you want to test: the main folder has `touch-support` checked out, not the current task branch.
+**Cost:** Estimated $0.35; API 0m 26s, wall 1h 57m; 0 lines added, 0 removed; claude-opus-5-5 $0.33 (235.1k cache read, 29.6k cache write, 2.2k output) (computed from the transcript); prompt cache 89% of input from cache; subagents: none; plan limits 7d 12% (status line); as of 23:05; model claude-opus-5-5; subagents: no.
+**Open questions / TODO:** Add the build and run commands to `docs/touch/CODEBASE_MAP.md` section 9 so the next session does not have to look them up again.
+**Sources:** Makefile, dist/linux/VASSAL.sh, docs/touch/CODEBASE_MAP.md, developers-guide/developers-guide.adoc
+
+## 2026-12-30 · Pre-4b check of the Phase 4 prompt, and the N1 drag capture · Phase 4
+**Prompt** (verbatim, trimmed):
+> before I run the phase 4b prompt in phase4-prompt.md, is there anything that should be updated based on the characterisation and phase 4a runs?
+> wait, run the capture first; can you make the line updates in PieceMover?
+**Outcome:** Commit `371dfdb77` on `touch-support` (docs only, no build or test run). DECISIONS.md: "N1 result" (a finger drag works on Xorg; on XWayland the drag starts, `startDrag` returns, no drop reaches the target, `dragDropEnd success=false`, no exception; a mouse drag works) and "Pinch keeps the map point under the fingers" (`Map.centerAt` centres its point, so DESIGN §6's pinch claim was wrong). DESIGN.md §6 and §9 (N1, N6, N9 answered). The 4b prompt now covers more test seams, more required tests, the harness files and the build steps. The capture used six non-suspending IntelliJ log points set via the IDE debugger tool, so `PieceMover.java` was never edited; they were removed afterwards.
+**Surprises:** The first capture caught nothing: the Module Manager starts the Player as a separate JVM, so the debugger was on the wrong process (0 hits, even for the working mouse drag). The second run worked, but the IDE tool returned empty output: log point lines did not reach the agent, and the human pasted them. Reviewing the prompt against the 4a results showed that `EdtGameModule.drainAndHold()` parks the event thread, which would block the planned `invokeLater` and Swing `Timer` in 4b tests.
+**Lesson:** Check a phase prompt against what the previous phase found before running it; here three spec gaps (event thread, headless window, pinch centring) would have reached the test writer.
+**Tip:** IntelliJ log points (breakpoint with Suspend off, Evaluate and log) answer "does this code path run" on hardware without touching source.
+**Watch out:** To debug VASSAL, run `VASSAL.launch.Player --load <module>` directly; debugging the Module Manager misses the Player's JVM.
+**Cost:** Estimated $2.97; API 6m 22s, wall 3h 4m; 0 lines added, 0 removed; claude-opus-5-5 $2.72 (4.5m cache read, 142.4k cache write, 33.5k output) (computed from the transcript); prompt cache 97% of input from cache; subagents: none; plan limits 5h 4%, 7d 12% (status line); as of 23:57; model Opus 5.5; subagents: no.
+**Open questions / TODO:** Why the XWayland drag loop gets no drop from a finger (guess: no motion or pointer grab for the emulated pointer; not verified). Can Tier 1 tell a finger from a mouse (N3)? If not, the drag seam waits for Tier 2 or a preference. Three early Player debug runs exited with "File '[Ljava.lang.String;@…' of unknown type" (a wrong argument; cause not verified).
+**Sources:** docs/touch/prompts/phase4-prompt.md, docs/touch/FOLLOWUPS.md, docs/touch/TEST_BASELINE.md, docs/touch/DESIGN.md, docs/touch/DECISIONS.md, vassal-app/src/main/java/VASSAL/build/module/map/PieceMover.java, vassal-app/src/main/java/VASSAL/build/module/Map.java, vassal-app/src/main/java/VASSAL/launch/Player.java, LaunchRequest.java, GlobalOptions.java
+
+Next task: start with `/clear` (Phase 4b).
+
+## 2026-12-30 · Debugging VASSAL from IntelliJ · Phase: none (tooling; branch is at Phase 4a)
+**Prompt** (verbatim):
+> how do I Start VASSAL in Debug via the IDE?
+> it returns with exit code 1 and message "VASSAL: File '[Ljava.lang.String;@36cda2c2' of unknown type"
+**Outcome:** No files changed, no commits. Findings, from reading the code:
+- The existing "VASSAL Module Manager" run configuration (`.idea/workspace.xml:141`) debugs only the Module Manager. Opening a module starts a separate Player JVM (`AbstractLaunchAction.java:427`), so breakpoints in map or piece code never stop.
+- Option A: add `-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=5005` to `~/.VASSAL/vassal.vmoptions`, which every child process gets (`AbstractLaunchAction.java:557`, `StandardConfig.java:67`), then attach with an IntelliJ "Remote JVM Debug" configuration (not verified; the user has not tried it and will use it only if needed).
+- Option B: run `VASSAL.launch.Player` directly with `--load "<module>"`. The user tried this and got the error above.
+- Cause: IntelliJ does not expand `~` (no shell), so VASSAL could not read the file. Fix: a full path (`$USER_HOME$` not verified). The user confirmed that the full path makes the Player start.
+**Surprises:** The error text hid the path because of a VASSAL bug that predates the touch work: `LaunchRequestException.java:41` passes `(Object) vals`, so the message prints the array's internal name.
+**Lesson:** VASSAL's Module Manager starts each game as a child JVM, so debugging game code means attaching to that child or starting the Player directly.
+**Tip:** Use full paths or `$USER_HOME$` in IntelliJ program arguments, never `~`.
+**Watch out:** A jdwp line left in `vassal.vmoptions` applies to every game you start, and a second open game cannot use the same port.
+**Cost:** Estimated $0.73; API 1m 29s, wall 51m 5s; 0 lines added, 0 removed; claude-opus-5-5 $0.42 (1.0m cache read, 10.4k cache write, 6.6k output) (computed from the transcript); prompt cache 99% of input from cache; subagents: none; plan limits 5h 3%, 7d 12% (status line); since the last /journal at 23:05; as of 23:58; model claude-opus-5-5; subagents: no.
+**Open questions / TODO:** Add the debug steps to `docs/touch/CODEBASE_MAP.md` section 9. Add the `(Object) vals` message bug to `docs/touch/FOLLOWUPS.md` as a possible separate fix to send to VASSAL.
+**Sources:** .idea/workspace.xml, AbstractLaunchAction.java, LaunchRequest.java, LaunchRequestException.java, CustomVmOptions.java, StandardConfig.java, VASSAL.properties
