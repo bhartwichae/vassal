@@ -121,6 +121,7 @@ public class MapMouseDispatchTest {
     when(gm.getPrefs()).thenReturn(prefs);
     staticGm = Mockito.mockStatic(GameModule.class);
     staticGm.when(GameModule::getGameModule).thenReturn(gm);
+    EdtGameModule.install(gm);
 
     map = new Map();
     view = map.getView();
@@ -129,6 +130,7 @@ public class MapMouseDispatchTest {
     Map.activeMap = null;
     KeyBuffer.getBuffer().clear();
     DragBuffer.getBuffer().clear();
+    EdtGameModule.drain();
   }
 
   @AfterEach
@@ -136,6 +138,7 @@ public class MapMouseDispatchTest {
     Map.activeMap = null;
     KeyBuffer.getBuffer().clear();
     DragBuffer.getBuffer().clear();
+    EdtGameModule.uninstall();
     staticGm.close();
     staticGo.close();
   }
