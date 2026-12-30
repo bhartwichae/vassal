@@ -91,11 +91,14 @@ public final class FakeTouchSource implements TouchSource {
 
   @Override
   public void stop() {
-    if (sink != null && !active.isEmpty()) {
-      sink.accept(new TouchEvent(TouchEvent.Type.CANCEL, -1, List.copyOf(active.values()), lastTime));
-    }
+    // clear first, so a sink that throws cannot make a second stop() send CANCEL again
+    final Consumer<TouchEvent> s = sink;
+    final List<TouchPoint> down = List.copyOf(active.values());
     active.clear();
     sink = null;
+    if (s != null && !down.isEmpty()) {
+      s.accept(new TouchEvent(TouchEvent.Type.CANCEL, -1, down, lastTime));
+    }
   }
 
   /**

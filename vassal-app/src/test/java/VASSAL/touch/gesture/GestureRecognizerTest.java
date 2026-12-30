@@ -541,6 +541,24 @@ public class GestureRecognizerTest {
     assertATapWorksAt(1000);
   }
 
+  @Test
+  public void aHandlerThrowingOnPanBeginKeepsTheNextDeltasRight() {
+    throwOnFirst(g -> g instanceof Gesture.Pan && ((Gesture.Pan) g).phase() == Phase.BEGIN);
+    assertThrows(IllegalStateException.class, () -> play(twoFingerPan()));
+    play(script().move(1, 0, 40).at(40).move(2, 100, 40).at(50));
+    assertEquals(List.of(pan(Phase.UPDATE, 0, 5, 50, 35, 40), pan(Phase.UPDATE, 0, 5, 50, 40, 50)), out);
+  }
+
+  @Test
+  public void aHandlerThrowingOnPanUpdateDoesNotGetTheSameDeltaAgain() {
+    throwOnFirst(g -> g instanceof Gesture.Pan && ((Gesture.Pan) g).phase() == Phase.UPDATE);
+    play(twoFingerPan());
+    assertThrows(IllegalStateException.class, () -> play(script().move(1, 0, 40).at(40)));
+    out.clear();
+    play(script().move(2, 100, 40).at(50));
+    assertEquals(List.of(pan(Phase.UPDATE, 0, 5, 50, 40, 50)), out);
+  }
+
   // --- An UP away from the last MOVE (a source that coalesces moves) ---
 
   @Test
@@ -626,6 +644,22 @@ public class GestureRecognizerTest {
     src.stop();
     src.stop();
     assertEquals(List.of(drag(Phase.BEGIN, 10, 10, 40, 10, 50), drag(Phase.CANCEL, 10, 10, 40, 10, 50)), out);
+  }
+
+  @Test
+  public void fakeSourceStopSendsCancelOnceEvenIfTheSinkThrows() {
+    final FakeTouchSource src = new FakeTouchSource();
+    final int[] cancels = {0};
+    src.start(e -> {
+      if (e.type() == TouchEvent.Type.CANCEL) {
+        cancels[0]++;
+        throw new IllegalStateException("sink failed");
+      }
+    });
+    src.play(script().down(1, 10, 10).at(0), r::onTick);
+    assertThrows(IllegalStateException.class, src::stop);
+    src.stop();
+    assertEquals(1, cancels[0]);
   }
 
   // --- api validation ---

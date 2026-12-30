@@ -350,24 +350,30 @@ public final class GestureRecognizer {
       final double panRatio = distance(cx, cy, refCentroidX, refCentroidY) / config.panMinMovePx();
       final double pinchRatio = Math.abs(span - refSpan) / config.pinchMinSpanChangePx();
       if (Math.max(panRatio, pinchRatio) >= 1.0) {
+        // every field is set before the emit, so a handler that throws leaves a consistent pan or pinch
+        final Gesture begin;
         if (panRatio >= pinchRatio) {
           kind = Kind.PAN;
-          emit(new Gesture.Pan(Phase.BEGIN, cx - refCentroidX, cy - refCentroidY, cx, cy, t, multiEmulated));
+          begin = new Gesture.Pan(Phase.BEGIN, cx - refCentroidX, cy - refCentroidY, cx, cy, t, multiEmulated);
         }
         else {
           kind = Kind.PINCH;
           beginSpan = span;
-          emit(new Gesture.Pinch(Phase.BEGIN, 1.0, cx, cy, t, multiEmulated));
+          begin = new Gesture.Pinch(Phase.BEGIN, 1.0, cx, cy, t, multiEmulated);
         }
         lastCentroidX = cx;
         lastCentroidY = cy;
+        emit(begin);
       }
       break;
-    case PAN:
-      emit(new Gesture.Pan(Phase.UPDATE, cx - lastCentroidX, cy - lastCentroidY, cx, cy, t, multiEmulated));
+    case PAN: {
+      final Gesture update = new Gesture.Pan(Phase.UPDATE, cx - lastCentroidX, cy - lastCentroidY, cx, cy, t,
+        multiEmulated);
       lastCentroidX = cx;
       lastCentroidY = cy;
+      emit(update);
       break;
+    }
     case PINCH:
       emit(new Gesture.Pinch(Phase.UPDATE, scale(span), cx, cy, t, multiEmulated));
       break;
@@ -382,13 +388,20 @@ public final class GestureRecognizer {
     final TouchPoint b = active.get(idB);
     final double cx = (a.x() + b.x()) / 2;
     final double cy = (a.y() + b.y()) / 2;
+    final Gesture end;
     if (kind == Kind.PAN) {
-      emit(new Gesture.Pan(phase, cx - lastCentroidX, cy - lastCentroidY, cx, cy, t, multiEmulated));
+      end = new Gesture.Pan(phase, cx - lastCentroidX, cy - lastCentroidY, cx, cy, t, multiEmulated);
     }
     else if (kind == Kind.PINCH) {
-      emit(new Gesture.Pinch(phase, scale(distance(a.x(), a.y(), b.x(), b.y())), cx, cy, t, multiEmulated));
+      end = new Gesture.Pinch(phase, scale(distance(a.x(), a.y(), b.x(), b.y())), cx, cy, t, multiEmulated);
+    }
+    else {
+      end = null;
     }
     kind = Kind.NONE;
+    if (end != null) {
+      emit(end);
+    }
   }
 
   /** Emits CANCEL for the active gesture, if there is one. */
