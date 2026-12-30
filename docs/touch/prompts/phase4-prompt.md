@@ -11,8 +11,8 @@ written. After you approve the plan, accept-edits mode (Shift+Tab) cuts down per
 and threading).
 
 **Preconditions for both:** DESIGN.md says approved; Phase 3 and the replay test are merged into `touch-support`.
-**Extra preconditions for 4b:** 4a is merged into `touch-support`, and the human has answered N1 (DESIGN.md §9): in today's VASSAL,
-does a piece drag with one finger work on Xorg and XWayland? If N1 has no answer yet, 4b can still run, but it changes no drag code.
+**Extra preconditions for 4b:** 4a is merged into `touch-support` (done), and N1 is answered (done 2026-12-30, DECISIONS.md
+"N1 result": a finger drag works on Xorg, and on XWayland it starts but never drops).
 
 ---
 
@@ -108,12 +108,19 @@ Implement Phase 4 step 2 (4b) of touch support in VASSAL (repository `/home/hard
 2. `docs/touch/DESIGN.md` §2 (rules 6, 7, 9), §3 (threading and lifecycle rows), §5.1 (selection and fallback), §6 (every row of the
    table, the two modes, the drag-and-drop risk), §7 (the `touchEnabled` key, mouse-only users), §9 rows N1, N4, N6 to N9, §10 Phase 4 row.
 3. `docs/touch/DECISIONS.md`: the `(Phase 3)` entries, above all "What the recognizer guarantees when a handler throws" (integration
-   must not throw from the handler) and "Threat model for the layer rules".
-4. `docs/touch/TEST_BASELINE.md` section "Phase 4a characterisation tests": the 4a tests and the behaviours they pin.
+   must not throw from the handler) and "Threat model for the layer rules"; and the `(Phase 4)` entries "N1 result" and
+   "Pinch keeps the map point under the fingers".
+4. `docs/touch/TEST_BASELINE.md` section "Phase 4a characterisation tests": the 4a tests, the behaviours they pin, and
+   "Findings about the test set-up" (the event-thread hold, sized ancestors, `Op.load`, Mac legacy, Checkstyle on tests).
 5. `docs/touch/FOLLOWUPS.md`: the items that name Phase 4.
 Read VASSAL source only at the file:line references these documents give. Read the `touch.api` and `touch.gesture` signatures, not
 their implementation, and `T/touch/api/FakeTouchSource.java`.
-Ask me for the N1 answer before planning if it is not in DECISIONS.md.
+The plan must also say how 4b's code meets these 4a findings (TEST_BASELINE, "Behaviour pinned"): `PieceMover` drops on a
+clickCount=1 main-button release even with no press (`releaseWithoutPressDrops`); `MenuDisplayer` opens the menu on any
+`popupTrigger` release, even after the drag threshold was breached (`triggerIgnoresBreachedThresholdAndLasso`; the recognizer's
+20 px slop is wider than VASSAL's drag threshold, so an emulated stream can breach it during a long press); a release during an
+open band-select resolves it (`buttonThreeReleaseDuringBandSelectResolvesIt`), so state which order of real and synthetic releases
+the bridge relies on and why it holds for Tier 1 (re-posted events run after the real release) but not necessarily for Tier 2.
 
 **Work in a new git worktree** at `~/git/vassal-touch-phase4b` on a branch `touch-phase4b`, created from `touch-support`.
 Say the worktree path at the start and in the final report.
@@ -135,27 +142,40 @@ Say the worktree path at the start and in the final report.
     recognizer's handler never throws.
   - Registration on a map only through `Map.addLocalMouseListener` and the view's `add*Listener` methods (so `PrivateMap` keeps its
     gating, N9).
-  - A test seam for the source list and the timer (for example a package-private constructor taking a `Supplier<List<TouchSource>>`
-    and a scheduler), so tests use `FakeTouchSource` without a `META-INF/services` file and without sleeping.
+  - A test seam, so tests use `FakeTouchSource` without a `META-INF/services` file, without sleeping, without a window and without
+    the Swing event thread (for example a package-private constructor). It replaces: the source list (`Supplier<List<TouchSource>>`),
+    the timer (a scheduler), `SwingUtilities.invokeLater` (an executor; tests run it inline, because `EdtGameModule.drainAndHold()`
+    parks the event thread during a test body), the window lookup (a function from component to window key; a headless test
+    has no `JFrame`), and the `touchEnabled` read (a `BooleanSupplier` or a static `Prefs` mock).
 - `Map.addTo`: one call to `TouchSupport` next to the DnD set-up (DESIGN.md §6 gives the lines). It is the only change to an existing
   VASSAL file, apart from the drag seam below.
-- Drag seam (DESIGN.md §6, drag-and-drop risk): only if N1 says DnD fails with a finger. Then stop first, write the seam's design as a
-  DECISIONS.md entry, and wait for my approval. If N1 passed or has no answer, change no drag code.
+- Drag seam (DESIGN.md §6, drag-and-drop risk): N1 failed on XWayland. During planning, write the seam's design as a DECISIONS.md
+  entry and wait for my approval; it must meet the "Constraint for the seam" in DECISIONS "N1 result" (a mouse drag works on
+  XWayland, Tier 1 may not tell a finger from a mouse, N3) and may conclude that the seam waits for Tier 2 or a preference. Change no
+  drag code until I approve; the rest of 4b does not wait for it.
+- `T/build/module/EdtGameModule.java` (4b tests reuse it), before the test writer runs: fix the FOLLOWUPS items "drainAndHold ignores
+  the result of `parked.await`" (throw on false) and "a second `drainAndHold()` without `uninstall()`" (guard it). Leave the other
+  hold nits; do not change the 4a test classes.
 - Pinch near 1.0 (FOLLOWUPS, replay test): decide whether the bridge ignores a pinch whose scale stays within a band around 1.0.
   Record the decision in DECISIONS.md; if it changes recognizer output, update `GestureReplayTest.step7ThreeFingerTapGivesNoSingleFingerGesture`.
   If you are unsure, leave it and keep the follow-up.
 - **Order (roles):** the plan fixes the public signatures of `TouchSupport`, `TouchGestureBridge` and the test seams, and I
   approve it. Commit stubs (bodies throw `UnsupportedOperationException`). Then run the `test-writer` subagent with: the worktree
-  path, the spec (the sections above), the stub files, the test class names, and the harness files 4a used. Check its tests
-  against the spec (not against your plan) and commit them as its own commit. Then implement until they pass. Change one of its
+  path, the spec (the sections above), the stub files, the test class names, and the harness files 4a used. The harness files to
+  give it: `T/build/module/EdtGameModule.java`, `MapMouseDispatchTest`, `map/ZoomerTest` (sized ancestors, `Op.load` stub,
+  suppression flag), `map/KeyBuffererTest` (`SwingUtils.setMacLegacy(false)`), `map/PieceMoverMouseTest`, `PrivateMapListenerGateTest`.
+  Check its tests against the spec (not against your plan) and commit them as its own commit. Then implement until they pass. Change one of its
   tests only with a spec reason in the commit message. Report its spec gaps to me before you implement around them.
 - Tests under `vassal-app/src/test/java/VASSAL/touch/integration/` (written by `test-writer`), headless `new Map()` plus `FakeTouchSource`:
   - one test per §6 table row, asserting what reaches a recording local listener and the `Zoomer`/viewport;
+  - no synthetic event the bridge sends reaches `PieceMover.performDrop` (use the 4a `PieceMoverMouseTest` recording override);
+  - pinch keeps the map point under the fingers (DECISIONS "Pinch keeps the map point under the fingers"): off the view centre,
+    over several steps, and near a map edge (clamped); use the `ZoomerTest` set-up;
   - the double-tap skip after a real `clickCount=2` release; CANCEL dropping pending events;
   - long press: the synthetic release does not change the selection (N4, N6), using the behaviour 4a pinned;
   - selection and fallback: two fake sources with different priorities, a tie, none available, `start` throwing, a later CANCEL and stop;
   - two `Map` instances with separate windows or views (N7);
-  - a `PrivateMap` that is not set up gets no touch action (N9), if 4a found it constructible headless;
+  - a `PrivateMap` that is not set up gets no touch action (N9; 4a found it constructible headless);
   - **touch off:** `TouchSupport` registers no listener, loads no service, starts no timer; and every 4a test still passes unchanged.
 - `TouchArchitectureTest` must pass unchanged. Integration may import VASSAL, AWT, Swing, api and gesture, and no `platform` class (rule 9).
 - `docs/touch/FOLLOWUPS.md`: delete the items this phase does.
@@ -170,8 +190,11 @@ method. Log text has no contractions. Every guarantee you write in DESIGN.md or 
 
 **Build and test (narrowest first, output to a scratch file, grep for `FAIL|ERROR|BUILD|Exception in thread`):**
 1. `./mvnw test -pl vassal-app -q -Dcheckstyle.skip=true -Dspotbugs.skip=true -Dclirr.skip=true -Dtest='VASSAL.touch.**.*Test'`
-2. The 4a classes and the TB §3.4 "Always" set, to show mouse behaviour is unchanged.
-3. `./mvnw -q -pl vassal-app compile` with Checkstyle and PMD on.
+2. The 4a classes (`MapMouseDispatchTest,KeyBuffererTest,MenuDisplayerTest,PieceMoverMouseTest,StackExpanderTest,ZoomerTest,PrivateMapListenerGateTest`)
+   and the TB §3.4 "Always" set, to show mouse behaviour is unchanged. Then run `-Dtest='VASSAL.build.**.*Test'` twice: the
+   event-thread fault showed in 2 of 4 runs of that set and never in a single class.
+3. `./mvnw -q -pl vassal-app compile` with Checkstyle and PMD on. Maven Checkstyle does not check test sources: run Checkstyle
+   directly on the new test files with the command in TEST_BASELINE "Findings about the test set-up".
 4. Do not run the full suite yourself. At the end, ask me to run `./mvnw test` in my terminal and paste only the failures.
 
 **Definition of done:**

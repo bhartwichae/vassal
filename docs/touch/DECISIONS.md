@@ -412,3 +412,53 @@ tests as planned. It made no false bug claim, diagnosed its own failing test cor
 not added, and reported real gaps. Its errors were harness use and citation labels, which the steering now covers.
 **Preconditions:** one run on a pure state machine with a full spec. Phase 4b tests VASSAL integration with mocks,
 where the api surface is larger. Check the first 4b run with the same buckets before relying on it.
+
+## 2026-12-30: N1 result: a finger drags a piece on Xorg, not on XWayland (Phase 4)
+
+**Phase:** 4 (VASSAL integration), a hardware hand-back before 4b
+**Depends on:** DESIGN.md §6 "Drag-and-drop risk" and §9 row N1; 2026-12-12 Linux touch input (Phase 1)
+**Result (human, touch laptop, today's VASSAL with touch off, one-finger piece drag):**
+- Xorg: the piece moves and drops, a drag image follows the finger, no `errorLog` exception.
+- XWayland: the piece does not move, no drag image, no `errorLog` exception.
+**Follow-up checks (human, XWayland):** a mouse drag of a piece works; a finger press selects the piece; a finger drag on
+empty map space draws a band-select box. So the emulated press and drag stream reaches `Map` and `KeyBufferer`, and Swing
+DnD works on XWayland with a mouse. Only DnD driven by the emulated (touch) pointer fails there, silently.
+**Capture (human, XWayland, 2026-12-30):** IntelliJ log points in `PieceMover` (no source change), Player started directly
+in Debug, one mouse drag then one finger drag. Both drags use `DragHandlerNoImage` (its `dragGestureRecognized`, MM/PieceMover.java:2169;
+the image handler at :2097 was never hit), so on Linux VASSAL draws its own drag cursor.
+
+| Step | Mouse | Finger |
+|---|---|---|
+| drag gesture recognised (:2169) | yes | yes |
+| `dge.startDrag` returns (:1963, :1971) | yes | yes |
+| `drop` on the target (:2057) | yes | **no** |
+| `dragDropEnd` (:1990) | `success=true` | **`success=false`** |
+
+`action=0` in both, so it does not tell them apart. The `startDrag call` line logged twice per drag, which is most likely the debugger
+stopping twice on a statement that spans several lines, not two calls.
+**What this shows:** with a finger on XWayland the drag starts normally and then ends without a drop, with no exception. The
+fault is after `startDrag`, inside the AWT/X11 drag loop. The drag cursor also did not show, and it is drawn from drag motion
+events, so the loop probably got no motion from the emulated pointer at all. That is a guess (possibly a pointer grab XWayland
+does not give to an emulated touch pointer), not verified.
+**Constraint for the seam:** DESIGN.md §6 plans the legacy `performDrop` path by keeping DnD from starting for a touch drag. A mouse
+drag works on XWayland, so the seam must act only for a finger. Tier 1 is assumed not to tell them apart (2026-12-29 Linux Tier 1
+first, **Cost**; DESIGN.md §9 N3 is still open), so unless N3 finds a field, Tier 1 cannot choose per drag. "Fall back when `dragDropEnd` fails" is no good either: a mouse drag dropped off the map or cancelled also ends
+with `success=false`. The options are for the seam entry to weigh (for example Tier 2 telling finger from mouse through XI2, or a
+preference); none is chosen here.
+**Consequence for 4b:** per the 4b prompt, N1 failed on one configuration, so 4b stops before any drag code and writes the
+seam design as a separate entry for approval. Tap, double-tap, long press, pan and pinch do not depend on N1.
+
+## 2026-12-30: Pinch keeps the map point under the fingers (Phase 4)
+
+**Phase:** 4 (VASSAL integration), found while checking the 4b prompt against the 4a tests
+**Depends on:** DESIGN.md §6 pinch row; Phase 4a `ZoomerTest` (TEST_BASELINE "Phase 4a characterisation tests")
+**Decision:** DESIGN.md §6 said `centerAt` keeps the centroid under the fingers. It does not: `Map.centerAt` puts the given map point
+in the middle of the view (Map.java:3325-3342). The bridge instead keeps the map point `m` (under the centroid at `Pinch(BEGIN)`) at the
+centroid's current viewport position `v` (component point minus view position): after `setZoomFactor`, it calls `centerAt(c, 0, 0)` where `c` is the map point
+`componentToMap(mapToComponent(m) + (viewport size / 2 - v))` (Map.java:1488, 1590), at the new zoom.
+**Why:** a pinch off the view centre would otherwise jump the map. Tolerance 0, because with a tolerance `centerAt` may not scroll
+at all (`ZoomerTest.centerAtWithinToleranceDoesNotScroll`).
+**Preconditions:** the map can scroll that far. Near a map edge `centerAt` clamps (Map.java:3335-3336), so the point drifts off the
+fingers there. Rounding to whole pixels can shift it by up to one pixel per step; the bridge computes from the pinch's BEGIN zoom
+and point each time, so the error does not add up. Pinch runs with the centre-copy suppression set after its first step
+(`afterSetZoomFactorClampedCenterAtKeepsRequestedCentre`); the 4b tests use the `ZoomerTest` set-up to cover it.

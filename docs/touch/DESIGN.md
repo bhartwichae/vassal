@@ -3,6 +3,8 @@
 Status: **Approved** (2026-12-29). Phase 3 starts only after the human approves this document.
 Amended after approval, each through a DECISIONS.md entry: §2 the layer table and rule 2 (reflection ban, then narrowed to core Java with a ban list set by the threat
 model in §2), the new rule 9, the §4 row "Down, LongPressed | UP beyond slop" and the §4 property tests (their preconditions). The human accepted these amendments on 2026-12-30.
+After Phase 4a (2026-12-30, accepted by the human): §6 the pinch row (centring, DECISIONS "Pinch keeps the map point under the fingers") and
+the N1 result; §9 rows N1, N6 and N9 answered.
 Sources: `CLAUDE.md`, `DECISIONS.md` (Phase 1 entry 2026-12-12 and the Phase 2 entries), `CODEBASE_MAP.md` (CM),
 `TEST_BASELINE.md` (TB). Abbreviations: M = `vassal-app/src/main/java/VASSAL`, MM = `M/build/module/map`,
 T = `vassal-app/src/test/java/VASSAL`. **UNVERIFIED** marks a claim that no test or hardware run has checked yet.
@@ -258,12 +260,13 @@ Mode B, `false`: the bridge also synthesises tap and drag. Mode B is built only 
 | Long press | piece context menu | on `LongPress(END)`, post a synthetic `MOUSE_RELEASED` with `popupTrigger=true`, button 3, at the press point, through Map dispatch. `translateEvent` copies `popupTrigger` (Map.java:1901-1907). It is shown on finger lift, so the lift cannot select a menu item. | `MenuDisplayer.maybePopup` (MM/MenuDisplayer.java:248-252, gate :259) |
 | One-finger drag | move a piece / band-select | nothing: the emulated stream already drives the DnD recognizer (Map.java:971-976) and `PieceMover.dragGestureRecognized` (MM/PieceMover.java:1840), or `KeyBufferer` band-select | none |
 | Two-finger pan | scroll the map | move the `scroll` viewport (Map.java:3885) by `-dx, -dy` in component pixels | `JViewport.setViewPosition` |
-| Pinch | zoom around the fingers | coalesced to one change per EDT turn: `Zoomer.setZoomFactor(start * scale)` (MM/Zoomer.java:649), then `Map.centerAt(Point,int,int)` (Map.java:3325) to keep the centroid under the fingers. Does nothing if `map.getZoomer()` (Map.java:844) is null. | `Zoomer`, `Map` |
+| Pinch | zoom around the fingers | coalesced to one change per EDT turn: `Zoomer.setZoomFactor(start * scale)` (MM/Zoomer.java:649), then `Map.centerAt(Point,int,int)` (Map.java:3325) with tolerance 0, at the map point that puts the centroid's map point back at its viewport position. `centerAt` alone would move that point to the view centre. Near a map edge the scroll is clamped, so the point stays under the fingers only where the map can scroll (DECISIONS "Pinch keeps the map point under the fingers"). Does nothing if `map.getZoomer()` (Map.java:844) is null. | `Zoomer`, `Map` |
 | any `CANCEL` | none | drop pending synthetic events | none |
 
 **Drag-and-drop risk (explicit).**
 
 - **N1:** whether Swing/X11 DnD starts and drops correctly when driven by an emulated finger is **UNVERIFIED**. Phase 1 only showed that AWT gets a DRAGGED stream. This is a hardware hand-back before Phase 4 changes any drag code (§9).
+  **Result (2026-12-30, DECISIONS "N1 result"):** a finger drag works on Xorg. On XWayland the DnD gesture starts and `startDrag` returns, but no drop reaches the target and `dragDropEnd` reports failure; a mouse drag works there. The seam below is therefore needed for XWayland, and Tier 1 can choose it per drag only if some event field tells a finger from a mouse (N3, open).
 - If DnD fails, the fallback is PieceMover's legacy path. A press, drag and release that DnD did not consume ends in `performDrop` (MM/PieceMover.java:1367-1371, 1401). It needs a seam that keeps the DnD recognizer from starting for a touch drag. Today the only gate is `mouseListenerStack.isEmpty()` (Map.java:971-976), and pushing a listener would also take the events away from `PieceMover`. The seam is a Phase 4 change, protected by gap 4 tests.
 - **N2:** in Tier 2 the emulating first finger may already have started a piece DnD or a band-select when the second finger lands. Whether a started DnD can be aborted cleanly is unknown; it needs investigation in Phase 5 with hardware.
 - Pinch and pan in mode A therefore depend on N2. Until it is solved, Tier 2 starts pan or pinch only if the second finger lands before the first passed the drag threshold (`GlobalOptions.getDragThreshold`, M/build/module/GlobalOptions.java:889).
@@ -309,15 +312,15 @@ U1 to U6 are the Phase 1 "Still unknown" list. N1 to N9 are new. "HW" means it n
 | U4 | Does `-Dsun.java2d.uiScale` fix HiDPI, and do input coordinates stay right? | 5 | yes | spike at uiScale 2 (Xorg-150) and 1.5 (Wayland-150): `xOnScreen` against XI2 root at the crosshairs |
 | U5 | Does GNOME take three- and four-finger swipes? | 6 | yes | libinput plus AWT log for 3- and 4-finger swipes |
 | U6 | Other hardware, KDE/KWin, other monitor layouts | 6 | yes | the same 7-step protocol |
-| N1 | Does piece DnD work with a finger in today's VASSAL (Tier 1 depends on it)? | before Phase 4 drag work | yes | today's VASSAL on Xorg and XWayland: drag a piece with a finger; does it move, is there a drag image, any `errorLog` exception |
+| N1 | Does piece DnD work with a finger in today's VASSAL (Tier 1 depends on it)? | before Phase 4 drag work | yes | today's VASSAL on Xorg and XWayland: drag a piece with a finger; does it move, is there a drag image, any `errorLog` exception. **Answered 2026-12-30:** works on Xorg; fails on XWayland after `startDrag` (DECISIONS "N1 result") |
 | N2 | Can a started DnD or band-select be aborted when a second finger lands? | 5 | yes | Tier 2 prototype log: second finger at 0, 100 and 300 ms after the first |
 | N3 | Does any `MouseEvent` field tell a finger from a mouse under XToolkit? | 5 | yes | Tier 1 log of all fields (modifiersEx, button, source component) for a mouse and a finger |
 | N4 | Is the long-press popup on lift usable (no stray selection, no menu shown twice)? | 4 (fake), 5 (HW) | yes | screen recording plus AWT log |
 | N5 | All of Windows (§5.3) | 5 | yes | the Windows spike, §5.3 items 1 to 4 |
-| N6 | Synthetic popup and double-click events through Map dispatch: effects on `KeyBufferer` (selection on a button-3 release) | 4 | no | gap 2 and 3 tests |
+| N6 | Synthetic popup and double-click events through Map dispatch: effects on `KeyBufferer` (selection on a button-3 release) | 4 | no | gap 2 and 3 tests. **Answered by 4a:** a release with no open band-select leaves the selection unchanged; a release during an open band-select resolves it (TEST_BASELINE "Phase 4a characterisation tests") |
 | N7 | Several map windows, and docked maps: attach per window | 4 | no | integration test with two `Map` instances |
 | N8 | Pinch flicker from `setZoomFactor` followed by `centerAt` | 4 (fake), 5 | partly | visual check on hardware |
-| N9 | `PrivateMap` and its listener gating with touch synthetic events | 4 | no | test with a `PrivateMap` that is not set up |
+| N9 | `PrivateMap` and its listener gating with touch synthetic events | 4 | no | test with a `PrivateMap` that is not set up. **Answered by 4a:** `PrivateMap` builds headless; one that is not set up passes no mouse listener to its view (`PrivateMapListenerGateTest`) |
 
 ## 10. Phase plan (Phases 3 to 6)
 
