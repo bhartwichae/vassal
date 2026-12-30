@@ -36,3 +36,9 @@ is done.
 - [ ] `GestureReplayTest` step 7 Javadoc and DECISIONS.md item 1: "slid 32 px in 40 ms, past the 20 px pinch threshold"
       mixes measures. The finger slid 32 px in 28 ms after the second DOWN; the threshold is on the span change, 23 px at BEGIN.
 - [ ] `GestureReplayTest` step 5 Javadoc: one line is 150 characters; wrap at 120 like the rest of the file.
+
+## Test-writer calibration (2026-12-30, Phase 4)
+
+- [ ] `GestureRecognizerTest`: the 61 tests from Phase 3 cite no spec source each (0 of 61). Only the class Javadoc and
+      the section comments name the sources, by group. Add a one-line Javadoc citing its DESIGN.md §4 row or
+      DECISIONS.md item to each, as the 21 calibration tests do.
