@@ -247,6 +247,8 @@ Close behind: `SwingUtils.isSelectionToggle`/`isDragTrigger` have no tests, and 
 
 - Full suite: `./mvnw test` or `make test` (`Makefile:105-106`). It runs Checkstyle (validate), PMD (CLAUDE.md/CM §9), then surefire, then SpotBugs and Clirr (bound to `test`, `vassal-app/pom.xml:400-419`).
 - Faster, test-only: `./mvnw test -pl vassal-app -q -Dcheckstyle.skip=true -Dspotbugs.skip=true -Dclirr.skip=true -Dtest='ClassA,ClassB' > /tmp-or-scratch-file 2>&1; grep -E 'FAIL|ERROR|BUILD' <file>` (per CLAUDE.md token discipline). The `-Dcheckstyle.skip`, `-Dspotbugs.skip`, `-Dclirr.skip` flags are from the developers guide (`developers-guide/developers-guide.adoc:149-175`); `-Dpmd.skip` appears in `Makefile` comments (`:93`). Whether Clirr needs network for `clirr.nofork.comparison.version` 3.8.0 (`vassal-app/pom.xml:20`) was not verified.
+- Grep every test log for `Exception in thread` as well as `FAIL|ERROR|BUILD`: exceptions on the Swing event thread are only
+  printed, they do not fail a test (2026-12-30, see "Phase 4a characterisation tests").
 - Surefire requires the Mockito agent resolved by the dependency `properties` goal (`vassal-app/pom.xml:262-264`, `:279`). Running from an IDE without that `-javaagent` may fail in `mockStatic` tests (not verified).
 
 Test classes worth running before and after each refactor step:
@@ -316,6 +318,13 @@ Findings about the test set-up:
 
 - A `Map.centerAt` mutation that removes the x clamp (`Map.java:3335`) fails no test: `JViewport.scrollRectToVisible` clamps to
   the view bounds itself when the view has its preferred size (an equivalent mutant).
+- **Event-thread exceptions (found after the merge, fixed on branch `touch-phase4a-edt`).** Resizing the view or the viewport
+  queues component events; on the Swing event thread the viewport change listener calls `Map.updateCenter`, which reads
+  `GameModule.getGameModule()` (`Map.java:3298`, `3900`). Mockito static mocks apply only on the thread that created them, so
+  there it was null: 39 NPE traces per run, display or not, and no test failed, because JUnit never sees event-thread exceptions.
+  Fix: the test helper `T/build/module/EdtGameModule.java` puts the mock into the private `GameModule.theModule` field for the
+  test and drains the event queue after set-up and before tear-down. After the fix: 0 traces, with and without a display.
+  Lesson: a "Tests run ... Failures: 0" grep misses these; also grep the log for `Exception in thread` (§3.4).
 - `getVisibleRect()` is clipped by every ancestor, so the viewport, the scroll pane and the panels above it all need a size headless.
 - `new Zoomer()` loads its button icons by name (`MM/Zoomer.java:285`); without a module archive this ends in `ErrorDialog.bug`
   and an NPE. Stub `Op.load(String)` as `EmbellishmentSerializeTest` does.
@@ -365,7 +374,7 @@ Verified by running (2026-12-29):
 
   Gotcha: the coverage tool runs what is already compiled. The first `GestureReplayTest` run failed with `ClassNotFoundException` because the class was missing from `target/test-classes`; build first (IntelliJ Build Project, or `./mvnw -q test-compile -pl vassal-app`).
 
-- **Full suite after Phase 4a (2026-12-30, branch `touch-phase4a` at `901de70b6`, merged into `touch-support` as `e8c0d98ad`):** `./mvnw test`, run by the human in the worktree `~/git/vassal-touch-phase4a`. Reported as passing, with no failures. Exact counts were not captured, and the worktree and its surefire reports have since been removed. The total is not derived here: since the 1057-test run above, `GestureReplayTest` and the test-writer calibration tests were added, as well as the 101 Phase 4a tests. Read the total from `vassal-app/target/surefire-reports/TEST-*.xml` at the next full run.
+- **Full suite after Phase 4a (2026-12-30, branch `touch-phase4a` at `901de70b6`, merged into `touch-support` as `e8c0d98ad`):** `./mvnw test`, run by the human in the worktree `~/git/vassal-touch-phase4a`. Console summary: 1207 tests, 0 failures, 0 errors, 3 skipped (`MemoryUtilsTest` 2, `CompressorTest` 1); BUILD SUCCESS; SpotBugs 58 bugs, "Error size is 0" (55 at the earlier baseline; the 3 new ones were not examined); Clirr 0 errors. 1207 - 1057 = 150 new tests: the 101 Phase 4a tests, `GestureReplayTest` 28, and `GestureRecognizerTest` going from 88 to 109 (+21, the calibration tests). The log also held 39 `Exception in thread "AWT-EventQueue-0" java.lang.NullPointerException` traces from `MapMouseDispatchTest` and `ZoomerTest`, which did not fail any test; they were fixed afterwards (see "Phase 4a characterisation tests", event-thread note).
 
 Still unverified:
 
