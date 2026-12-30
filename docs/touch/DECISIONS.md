@@ -233,6 +233,31 @@ process, files and the network. DESIGN.md §2 rule 2 says so; its Status line li
 "no OS API" rule and the §4 "never reads a clock" rule to review alone. The recognizer needs nothing outside the allowed set, so
 ArchUnit can now enforce both.
 
+## 2026-12-30: Rule 2 also bans service loading, resource bundles and time zones; every ban has a fixture (Phase 3)
+
+**Phase:** 3 (Gesture recognizer)
+**Depends on:** 2026-12-30 Rule 2 narrowed to core Java with no clock, thread or OS classes (Phase 3)
+**Decision:** rule 2 also bans `ServiceLoader`, and `ResourceBundle` and `TimeZone` with their subclasses. Every class in the rule 2
+ban list now has a failing fixture in `TouchArchitectureRulesCanFailTest`. Where a ban covers subclasses, the fixture uses a JDK
+subclass (`GregorianCalendar`, `SimpleTimeZone`, `ListResourceBundle`), which proves the subclass part.
+**Why:** found in the third review: `ServiceLoader.load(TouchSource.class)` would give gesture the platform adapters and break rules
+4 and 7, and `ResourceBundle.getBundle` creates a class named in a string. `TimeZone` reads the OS zone; it was found by checking
+every other allowed `java.lang` and `java.util` class for a way around the rule. The remaining routes need a banned type: resources
+need `java.io` or `java.net`, and `Module` or `ModuleLayer` lead only to `ClassLoader.loadClass`.
+
+## 2026-12-30: What the recognizer guarantees when a handler throws (Phase 3)
+
+**Phase:** 3 (Gesture recognizer)
+**Depends on:** 2026-12-30 Review fixes: rules proven to fail, no reflection in gesture, wrap-safe deadlines (Phase 3)
+**Decision:** if the handler throws, the exception reaches the caller of `onEvent` or `onTick`, and the recognizer's own state stays
+consistent: no finger is left recorded as down, and the state matches the fingers that are down. The handler is not promised an END
+or CANCEL for a BEGIN it threw on, or for a BEGIN that the same event would have ended. Two places emit and then keep working on the
+same event: a long press that falls due during a late UP, and an UP beyond the slop handled as a MOVE first. The rest of that event
+is lost. "Every BEGIN gets an END or CANCEL" (DESIGN.md §4) holds for a handler that does not throw. Item 4 of the review-fixes entry
+means this.
+**Why:** found in the third review. Integration (Phase 4) must not throw from the handler; if it does, the recognizer stays usable
+but the integration's own gesture state may be stale.
+
 ## 2026-12-30: Agent roles became session modes; a Reviewer agent is added (Phase 3)
 
 **Phase:** 3 (Gesture recognizer)

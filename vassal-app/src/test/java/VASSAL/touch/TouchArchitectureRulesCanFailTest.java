@@ -78,6 +78,16 @@ public class TouchArchitectureRulesCanFailTest {
     assertFails(rule, GestureFixtures.StartsAProcess.class);
     assertFails(rule, GestureFixtures.UsesFiles.class);
     assertFails(rule, GestureFixtures.UsesTheNetwork.class);
+    assertFails(rule, GestureFixtures.UsesRuntime.class);
+    assertFails(rule, GestureFixtures.UsesAProcess.class);
+    assertFails(rule, GestureFixtures.UsesAProcessHandle.class);
+    assertFails(rule, GestureFixtures.UsesATimer.class);
+    assertFails(rule, GestureFixtures.UsesATimerTask.class);
+    assertFails(rule, GestureFixtures.UsesDate.class);
+    assertFails(rule, GestureFixtures.UsesACalendarSubclass.class);
+    assertFails(rule, GestureFixtures.UsesATimeZoneSubclass.class);
+    assertFails(rule, GestureFixtures.UsesServiceLoader.class);
+    assertFails(rule, GestureFixtures.UsesAResourceBundleSubclass.class);
     assertPasses(rule, GestureFixtures.Clean.class);
   }
 

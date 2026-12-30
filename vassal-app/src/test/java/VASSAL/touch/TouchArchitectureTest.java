@@ -19,6 +19,9 @@ package VASSAL.touch;
 
 import java.util.Calendar;
 import java.util.Date;
+import java.util.ResourceBundle;
+import java.util.ServiceLoader;
+import java.util.TimeZone;
 import java.util.Timer;
 import java.util.TimerTask;
 
@@ -74,14 +77,15 @@ public class TouchArchitectureTest {
       .should().onlyDependOnClassesThat(
         resideInAnyPackage(API, GESTURE, "java.lang", "java.util", "java.util.function")
           .and(not(belongToAnyOf(System.class, Runtime.class, ProcessBuilder.class, Process.class,
-            ProcessHandle.class, Timer.class, TimerTask.class, Date.class)
-            .or(assignableTo(Thread.class)).or(assignableTo(Calendar.class))))))
+            ProcessHandle.class, Timer.class, TimerTask.class, Date.class, ServiceLoader.class)
+            .or(assignableTo(Thread.class)).or(assignableTo(Calendar.class)).or(assignableTo(TimeZone.class))
+            .or(assignableTo(ResourceBundle.class))))))
     .and(noClasses().that().resideInAPackage(GESTURE)
       .should().callMethodWhere(target(owner(type(Class.class))).and(target(nameMatching("forName|newInstance"))))
       .orShould().callMethodWhere(target(owner(assignableTo(ClassLoader.class))).and(target(name("loadClass")))))
     .because("gesture depends only on api, java.lang, java.util and java.util.function: no java.awt, javax.swing, "
-      + "other VASSAL code, JNA, files, network, clock, threads or processes, and no reflection or loading classes "
-      + "by name to get around this, " + SEE + "2");
+      + "other VASSAL code, JNA, files, network, clock, threads or processes, and no reflection, service loading "
+      + "or loading classes by name to get around this, " + SEE + "2");
 
   @ArchTest
   static final ArchRule RULE_3_PLATFORM_USES_NO_VASSAL_INTERNALS = noClasses().that().resideInAPackage(PLATFORM)

@@ -1,8 +1,8 @@
 # Touch support: design (Phase 2)
 
 Status: **Approved** (2026-12-29). Phase 3 starts only after the human approves this document.
-Amended after approval, each through a DECISIONS.md entry: §2 rule 2 (reflection ban, then narrowed to core Java) and the §4 row
-"Down, LongPressed | UP beyond slop". The human accepted these amendments on 2026-12-30.
+Amended after approval, each through a DECISIONS.md entry: §2 rule 2 (reflection ban, then narrowed to core Java, then service loading banned), the §4 row
+"Down, LongPressed | UP beyond slop" and the §4 property tests (the handler-throws condition). The human accepted these amendments on 2026-12-30.
 Sources: `CLAUDE.md`, `DECISIONS.md` (Phase 1 entry 2026-12-12 and the Phase 2 entries), `CODEBASE_MAP.md` (CM),
 `TEST_BASELINE.md` (TB). Abbreviations: M = `vassal-app/src/main/java/VASSAL`, MM = `M/build/module/map`,
 T = `vassal-app/src/test/java/VASSAL`. **UNVERIFIED** marks a claim that no test or hardware run has checked yet.
@@ -35,7 +35,7 @@ That line is the only file outside the new adapter package that a new OS touches
 **Enforcement:** `T/touch/TouchArchitectureTest.java` (vassal-app, ArchUnit with JUnit 5, test scope). One rule per line:
 
 1. `api` depends on nothing outside `java.lang`, `java.util`, `java.util.function`.
-2. `gesture` depends only on `api` and the packages `java.lang`, `java.util` and `java.util.function` (not their subpackages). So it uses no `java.awt..`, `javax.swing..`, `VASSAL..` outside `VASSAL.touch.api`, `com.sun.jna..`, `sun..`, `jdk.internal..`, files, network or `java.time..`. In those packages it uses no `System`, `Runtime`, `ProcessBuilder`, `Process`, `ProcessHandle`, `Thread`, `Timer`, `TimerTask`, `Date` or `Calendar`, so it cannot read a clock, start a thread or process, or reach the OS. No reflection gets around this: no `Class.forName`, `Class.newInstance` or `loadClass` on any `ClassLoader`.
+2. `gesture` depends only on `api` and the packages `java.lang`, `java.util` and `java.util.function` (not their subpackages). So it uses no `java.awt..`, `javax.swing..`, `VASSAL..` outside `VASSAL.touch.api`, `com.sun.jna..`, `sun..`, `jdk.internal..`, files, network or `java.time..`. In those packages it uses no `System`, `Runtime`, `ProcessBuilder`, `Process`, `ProcessHandle`, `Timer`, `TimerTask`, `Date` or `ServiceLoader`, and no `Thread`, `Calendar`, `TimeZone` or `ResourceBundle` or any of their subclasses, so it cannot read a clock, start a thread or process, or reach the OS. No reflection or service loading gets around this: no `Class.forName`, `Class.newInstance` or `loadClass` on any `ClassLoader`.
 3. `platform..` uses no `VASSAL..` outside `VASSAL.touch.api` and `VASSAL.touch.platform..`.
 4. `platform..` does not depend on `gesture`, `Gesture` or `GestureHandler`. A platform adapter cannot see gesture types, so it cannot contain gesture logic.
 5. `platform.<os>` packages do not depend on each other. Each may use `platform.awt`.
@@ -164,7 +164,8 @@ looks like UP plus DOWN to a Tier 1 source; the double-tap distance rule keeps i
 **Phase 3 tests:** `T/touch/gesture/GestureRecognizerTest` uses `FakeTouchSource` (test scope, in `T/touch/api/`), which
 implements `TouchSource` and has a script builder such as `down(1, 10, 10).at(0).move(1, 40, 10).at(50).up(1).at(80)`.
 The test feeds events and calls `onTick` with scripted times, then compares the recorded `Gesture` list with `equals`.
-There is one test per table row, plus property tests (no event order may throw, and every BEGIN gets an END or CANCEL).
+There is one test per table row, plus property tests (no event order may throw, and every BEGIN gets an END or CANCEL as long as the handler does not throw;
+see DECISIONS.md, "What the recognizer guarantees when a handler throws").
 
 ## 5. Platform adapters
 

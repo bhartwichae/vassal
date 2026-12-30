@@ -23,6 +23,13 @@ import java.lang.reflect.Method;
 import java.net.Socket;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Date;
+import java.util.GregorianCalendar;
+import java.util.ListResourceBundle;
+import java.util.ServiceLoader;
+import java.util.SimpleTimeZone;
+import java.util.Timer;
+import java.util.TimerTask;
 
 import VASSAL.Info;
 import VASSAL.touch.api.TouchPoint;
@@ -119,6 +126,56 @@ public final class GestureFixtures {
   /** Breaks rule 2: gesture uses the network. */
   public static final class UsesTheNetwork {
     public Socket socket;
+  }
+
+  /** Breaks rule 2: gesture reaches the OS through Runtime. */
+  public static final class UsesRuntime {
+    public Runtime runtime;
+  }
+
+  /** Breaks rule 2: gesture holds a process. */
+  public static final class UsesAProcess {
+    public Process process;
+  }
+
+  /** Breaks rule 2: gesture looks at OS processes. */
+  public static final class UsesAProcessHandle {
+    public ProcessHandle handle;
+  }
+
+  /** Breaks rule 2: gesture schedules on a timer thread. */
+  public static final class UsesATimer {
+    public Timer timer;
+  }
+
+  /** Breaks rule 2: gesture schedules a timer task. */
+  public static final class UsesATimerTask {
+    public TimerTask task;
+  }
+
+  /** Breaks rule 2: gesture reads the clock through Date. */
+  public static final class UsesDate {
+    public Date date;
+  }
+
+  /** Breaks rule 2: gesture reads the clock through a Calendar subclass. */
+  public static final class UsesACalendarSubclass {
+    public GregorianCalendar calendar;
+  }
+
+  /** Breaks rule 2: gesture uses a TimeZone subclass, which can read the OS zone. */
+  public static final class UsesATimeZoneSubclass {
+    public SimpleTimeZone zone;
+  }
+
+  /** Breaks rule 2: gesture loads services by name, which could reach platform adapters. */
+  public static final class UsesServiceLoader {
+    public ServiceLoader<Object> loader;
+  }
+
+  /** Breaks rule 2: gesture uses a ResourceBundle subclass; bundles are created from a class name. */
+  public static final class UsesAResourceBundleSubclass {
+    public ListResourceBundle bundle;
   }
 
   /** Breaks rules 2 and 6: gesture uses VASSAL code outside VASSAL.touch. */
