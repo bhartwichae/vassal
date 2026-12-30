@@ -270,6 +270,21 @@ public class GestureRecognizerTest {
   }
 
   @Test
+  public void multiPanUpWithItsOwnPositionEndsWithTheJumpToIt() {
+    play(twoFingerPan().up(1, 0, 70).at(50));
+    assertEquals(pan(Phase.END, 0, 20, 50, 50, 50), out.get(1));
+  }
+
+  @Test
+  public void multiPinchUpWithItsOwnPositionEndsWithTheScaleAtIt() {
+    play(twoFingerPinch().move(2, 260, 0).at(25).up(2, 195, 0).at(30));
+    assertEquals(List.of(
+      pinch(Phase.BEGIN, 1.0, 65, 0, 20),
+      pinch(Phase.UPDATE, 2.0, 130, 0, 25),
+      pinch(Phase.END, 1.5, 97.5, 0, 30)), out);
+  }
+
+  @Test
   public void multiUpBeforeDecisionEmitsNothing() {
     play(script().down(1, 0, 0).at(0).down(2, 100, 0).at(10).up(2).at(20).move(1, 100, 0).at(30).up(1).at(40));
     assertEquals(List.of(), out);
