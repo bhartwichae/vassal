@@ -7,7 +7,7 @@ Abbreviations: M = `vassal-app/src/main/java/VASSAL`, T = `vassal-app/src/test/j
 ## 0. Headline findings
 
 1. The suite has about 594 test methods in 147 classes. Only one class uses a synthesised `MouseEvent` against production listener code that matters here: `T/tools/swing/SwingUtilsTestIsMouseButton.java`, which tests only `SwingUtils` button classification.
-2. No test sends an event through `Map`'s own `mousePressed`/`mouseReleased`/`mouseDragged`/`mouseWheel` dispatch, `KeyBufferer`, `MenuDisplayer`, `StackExpander`, `MapCenterer`, `CounterDetailViewer`, `GlobalMap`, `LOS_Thread`, `Flare`, the scroll panes or `Zoomer`'s wheel listener. The grep of T for these class names (see Part 2) found no input-path test.
+2. No test sends an event through `Map`'s own `mousePressed`/`mouseReleased`/`mouseDragged`/`mouseWheel` dispatch, `KeyBufferer`, `MenuDisplayer`, `StackExpander`, `MapCenterer`, `CounterDetailViewer`, `GlobalMap`, `LOS_Thread`, `Flare`, the scroll panes or `Zoomer`'s wheel listener. The grep of T for these class names (see Part 2) found no input-path test. *(2026-12-13 state. Phase 4a, 2026-12-30, added input-path tests for `Map` press/release/click dispatch, `KeyBufferer`, `MenuDisplayer`, `StackExpander` and `PieceMover`'s legacy path: see "Phase 4a characterisation tests".)*
 3. `PieceMover` is covered only through `movePieces(Map, Point)`, called directly with the mouse path and DnD removed (`T/counters/FootprintTest.java:150-153`).
 4. CM §8 says a real `Map` with listeners cannot be built headless. That needs a correction. `new Map()` works in existing tests (`T/counters/FootprintTest.java:136`, `T/counters/ReportStateTest.java:102`, and the `TestMap extends Map` subclass in `T/build/module/map/StackOffMapStateTest.java:67`). The constructor creates the view and registers `Map` as mouse listener (`M/build/module/Map.java:315-319`). Only `Map.addTo` (`DragSource.getDefaultDragSource()`, `Map.java:979`) and `build(null)` (adds a `CounterDetailViewer`) throw `HeadlessException` (`T/build/widget/MapWidgetTest.java:105-112`). Two caveats on that:
    - `new PieceMover().addTo(map)` also runs in headless tests (`FootprintTest.java:150-151`). It calls `map.addLocalMouseListener(this)` and `map.getView().addMouseMotionListener(this)` (`MM/PieceMover.java:181-185`).
@@ -81,6 +81,8 @@ Counts come from `@Test`, `@ParameterizedTest` and `@RepeatedTest` annotations. 
 - Tests that create a `MouseEvent` pass a mock `Component` or a real component. `FreeRotatorTest.java:236-239` uses a mock `Component` with `getLocationOnScreen` stubbed.
 
 ## Part 2: coverage by area
+
+The "Existing tests" and "Not covered" items below describe the state of 2026-12-13. For areas A, C, D, E, F and G, see "Phase 4a characterisation tests" (after Part 3) for what is covered now.
 
 Test classification terms: **input path** = synthesises a `MouseEvent` and calls the listener; **logic only** = calls a model method directly; **incidental** = construction or serialisation only.
 
@@ -221,11 +223,13 @@ Test classification terms: **input path** = synthesises a `MouseEvent` and calls
 
 ### 3.2 Five highest-risk gaps to close before refactoring (in order)
 
-1. `Map` dispatch and `translateEvent` (`Map.java:1901-2030`). Every synthetic touch event goes through it; a new touch layer will register as a local listener (CM Integration point 1). Lock down: forwarded fields (`clickCount`, `button`, `popupTrigger`, modifiers), stack precedence, motion events not forwarded, `mouseReleased` bounds check, zoomed points.
-2. `KeyBufferer` selection and band-select (`MM/KeyBufferer.java:198-445, 618-646`). It is the first listener, consumes taps, and is entirely untested. Also pin the press-in-map-coords versus drag-in-component-coords mix (`:372-376` against `:626-633`).
-3. `MenuDisplayer.maybePopup` (`MM/MenuDisplayer.java:252-353`). The long-press design depends on its `isPopupTrigger` gate and its suppression rules (lasso, breached threshold), which are all unprotected.
-4. `PieceMover`'s legacy mouse path and `canHandleEvent`/`isClick` (`MM/PieceMover.java:1278-1395`). Only `movePieces` is tested. The `clickCount == 1` gate and the drag threshold decide whether touch drag moves pieces. The DnD handlers stay untestable headless until a seam is cut.
-5. Click-count and wheel handlers: `StackExpander` double-click (`:57-69`), the `Zoomer` Ctrl+wheel lambda (`MM/Zoomer.java:440-457`), `ScrollPane` wheel lambdas (`M/tools/ScrollPane.java:112-182`). Touch will emulate double-tap and pan/zoom by feeding these, and there are no tests.
+Status 2026-12-30: gaps 1 to 4 and the `StackExpander` part of gap 5 are covered by the Phase 4a tests (see "Phase 4a characterisation tests"). What each still leaves open is listed per gap.
+
+1. `Map` dispatch and `translateEvent` (`Map.java:1901-2030`). **Covered (4a)**: forwarded fields, stack precedence, listener order, motion events not forwarded, the `mouseReleased` bounds gate, zoomed points, the `activeMap` handoff. Still open: listener order on a loaded module (decided by the module file, "Unverified items"), `scrollAtEdge` and the edge scroller.
+2. `KeyBufferer` selection and band-select (`MM/KeyBufferer.java:198-445, 618-646`). **Covered (4a)**: click, Shift, selection toggle, toggle-off, empty space, band-select and its threshold, and button-3 and clickCount=2 releases (N6). Still open: mats and cargo, `Immobilized` filters, expanded stacks, decks, `dragStarted()`, band-select at zoom other than 1.
+3. `MenuDisplayer.maybePopup` (`MM/MenuDisplayer.java:252-357`). **Covered (4a)**: the `isPopupTrigger` gate, Alt/Shift, breached threshold, lasso, launch-menu `ActionButton`, consume. Still open: the issue-12033 `getMap()` repair branch, the `SELECT_EVENT_FILTER` rejection, the real `createPopup`.
+4. `PieceMover`'s legacy mouse path and `canHandleEvent`/`isClick` (`MM/PieceMover.java:1278-1395`). **Covered (4a)**: `canHandleEvent`, `selectMovablePieces` into `DragBuffer`, `isClick` and the threshold (zoom 1 and 2), `breachedThreshold`, drop or no drop on release. Still open: grid snap in `isClick`, `MOVE_EVENT_FILTER`, stacks and decks in `selectMovablePieces`, and the DnD handlers (untestable headless without a seam).
+5. Click-count and wheel handlers. **Covered (4a)**: `StackExpander` double-click (`:57-69`); also `Zoomer.setZoomFactor`/`getZoomFactor` and `Map.centerAt`. **Still not covered** (left out by DESIGN.md §10): the `Zoomer` Ctrl+wheel lambda (`MM/Zoomer.java:440-457`) and the `ScrollPane` wheel lambdas (`M/tools/ScrollPane.java:112-182`).
 
 Close behind: `SwingUtils.isSelectionToggle`/`isDragTrigger` have no tests, and the Mac classifier tests are skipped on CI.
 
@@ -250,6 +254,78 @@ Test classes worth running before and after each refactor step:
 - Map and stack model: `StackMergeUndoTest`, `StackOffMapStateTest`, `DeckWithNoMapTest`, `StackTest`, `DeckTest`, `ReportStateTest`.
 - Any new characterisation tests added for gaps 1-5.
 - Example: `./mvnw test -pl vassal-app -Dtest='SwingUtilsTestIsMouseButton,FootprintTest,FreeRotatorTest,MovePieceTest,ZoomerStateTest,PieceSlotTest,MapWidgetTest,StackMergeUndoTest,StackOffMapStateTest'`.
+
+## Phase 4a characterisation tests (2026-12-30)
+
+Headless tests on unchanged VASSAL code (DESIGN.md §10, Phase 4 step 1). All pass on JDK 21 with the display on and with `DISPLAY=` empty
+(`GraphicsEnvironment.isHeadless()` is true then, checked). Each class was mutated by hand to show it can fail (mutations are in
+the commit messages on branch `touch-phase4a`). Tests named after a surprising outcome carry "Characterises current behaviour"
+and a file:line in their Javadoc.
+
+| Class (T/build/module/...) | Gap | Tests | Harness |
+|---|---|---|---|
+| `MapMouseDispatchTest` | 1 | 20 | `new Map()`, `mockStatic(GameModule)` with `getDebugControls()`, `mockStatic(GlobalOptions)`, recording local listeners, view given a size |
+| `map/KeyBuffererTest` | 2 | 17 | mocked `Map` (identity coordinates, `apply` visits a piece list), real `BasicPiece`/`Stack` |
+| `map/MenuDisplayerTest` | 3 | 15 | mocked `Map` and view; `mockStatic(MenuDisplayer, CALLS_REAL_METHODS)` stubs `createPopup` |
+| `map/PieceMoverMouseTest` | 4 | 24 | mocked `Map`, no `addTo`; `performDrop` overridden to record |
+| `map/StackExpanderTest` | 5 (part) | 9 | mocked `Map`, real `Stack` |
+| `map/ZoomerTest` | 5 (part) | 13 | `new Map()` with edge buffer 1000x800, viewport and its ancestors sized 200x100, `mockStatic(Op)` for the Zoomer icons, `GameModule` mock that keeps the auto-centre suppression flag |
+| `PrivateMapListenerGateTest` | N9 | 3 | `new PrivateMap()` |
+
+No production seam was needed. `MenuDisplayer` has no protected hook before `popup.show` (`createPopup` is public static,
+`MM/MenuDisplayer.java:137`), but `show` runs only if `map.getView().isShowing()` (`MM/MenuDisplayer.java:348`), which a mock
+view answers false.
+
+Behaviour pinned that looks wrong or matters for Phase 4b (test name, then source):
+
+- `MapMouseDispatchTest.pressWithNoActiveMapRemovesPiecesOnNoMap`: with `Map.activeMap == null`, a press removes selected
+  pieces whose `getMap()` is null (`Map.java:1966-1977`, comparison at 1973).
+- `MapMouseDispatchTest.releaseOutsideViewBoundsStillSetsActiveMap`: a release outside the view is not forwarded but still sets
+  `activeMap` (`Map.java:2011`, `2024`). `releaseGateUsesComponentPointWhenZoomed`: the gate uses the zoom-free component point.
+- `MapMouseDispatchTest.translateEventDropsConsumedFlag` (`Map.java:1901-1910`): already noted in area A.
+- `KeyBuffererTest.buttonThreeReleaseAfterClickKeepsSelection`, `doubleClickReleaseAfterClickKeepsSelection`: N6 answer for
+  a piece: `KeyBufferer` selects on press, and a release with no open band-select changes nothing (`MM/KeyBufferer.java:386-395`).
+- `KeyBuffererTest.buttonThreeReleaseDuringBandSelectResolvesIt`: a release that arrives while a band-select from an empty-space
+  press is open resolves it, using the release's modifiers (`MM/KeyBufferer.java:398-444`). A synthetic release must not land
+  between an empty-space press and its own release.
+- `KeyBuffererTest.buttonThreePressSelectsOnlyThatPiece`: a context-button press on an unselected piece clears the selection and
+  selects that piece (`MM/KeyBufferer.java:252-274`). The code also does this inside an unexpanded stack (`:268`); not tested.
+- Not tested, seen while reading: `KeyBufferer.repaintSelectionRect` repaints the bottom edge at `selection.y + selection.width`
+  (`MM/KeyBufferer.java:609`), probably meant `height`. Repaint only; listed in FOLLOWUPS.md.
+- `MenuDisplayerTest.triggerIgnoresAltAndShift`, `triggerIgnoresBreachedThresholdAndLasso`: with `popupTrigger` true, none of
+  Alt, Shift, breached threshold or lasso suppresses the menu; those checks sit in the non-trigger block
+  (`MM/MenuDisplayer.java:259-269`). A synthetic long-press release after a finger drag would open the menu: 4b must not send it then.
+- `MenuDisplayerTest.buttonThreeReleaseWithoutPopupTriggerDoesNothing`: only `isPopupTrigger()` opens the menu, not button 3
+  (`MM/MenuDisplayer.java:259`).
+- `MenuDisplayerTest.triggerConsumesEvenWhenNoPopupIsBuilt` (`MM/MenuDisplayer.java:324-357`).
+- `PieceMoverMouseTest.releaseWithoutPressDrops`: a main-button clickCount=1 release with no press calls `performDrop`, because
+  `isClick` is false when `dragBegin` is null (`MM/PieceMover.java:1332`, `1368-1371`). `dragOutAndBackStillDrops`: after a
+  breach, a release at the press point drops (`:1352`).
+- `StackExpanderTest.doubleClickOnEmptySpaceIsConsumed`, `doubleClickOnSingleVisiblePieceStackIsConsumedOnly`: every main-button
+  clickCount=2 release is consumed, even when nothing expands, so later multicaster listeners see it consumed
+  (`MM/StackExpander.java:57-70`). `tripleClickDoesNothing`: the test is `== 2` (`:59`).
+- `ZoomerTest.centerAtWithinToleranceDoesNotScroll`: with a tolerance, `centerAt` scrolls only if the shrunk target rectangle
+  is not already visible (`Map.java:3325-3342`). Pinch uses `centerAt(Point,int,int)`.
+- `ZoomerTest.setZoomFactorSnapsToNearbyLevel`: a factor within 0.005 of a level snaps to it (`MM/Zoomer.java:166-177`).
+- `ZoomerTest.centerAtClampedAtFarEdgeMovesPreferredCenterToActualCentre` and
+  `afterSetZoomFactorClampedCenterAtKeepsRequestedCentre`: the viewport change listener copies the actual centre into
+  `preferredCenter` (`Map.java:3297-3300`, `3900`) unless suppressed; `Zoomer.updateZoomer` sets the suppression and nothing in
+  `Zoomer` clears it (`MM/Zoomer.java:630`). Pinch calls `setZoomFactor` then `centerAt`, so it runs suppressed after the first step.
+
+Findings about the test set-up:
+
+- A `Map.centerAt` mutation that removes the x clamp (`Map.java:3335`) fails no test: `JViewport.scrollRectToVisible` clamps to
+  the view bounds itself when the view has its preferred size (an equivalent mutant).
+- `getVisibleRect()` is clipped by every ancestor, so the viewport, the scroll pane and the panels above it all need a size headless.
+- `new Zoomer()` loads its button icons by name (`MM/Zoomer.java:285`); without a module archive this ends in `ErrorDialog.bug`
+  and an NPE. Stub `Op.load(String)` as `EmbellishmentSerializeTest` does.
+- `KeyBuffererTest` and `PieceMoverMouseTest` set `SwingUtils.setMacLegacy(false)` and restore it: with the Mac legacy default
+  (`GlobalOptions.FORCE_MAC_LEGACY`), Meta+click is also the context button on a Mac, which hides the selection toggle.
+- **Checkstyle does not check test sources in the Maven build.** The plugin runs on main sources only, and
+  `-Dcheckstyle.includeTestSourceDirectory=true` had no effect (a tab put into a test went unreported, 2026-12-30). To check test
+  files, run Checkstyle directly: resolve `com.puppycrawl.tools:checkstyle:14.5.0` and run
+  `java -cp <classpath> com.puppycrawl.tools.checkstyle.Main -c vassal-app/src/test/resources/checkstyle-checks.xml <files>`
+  (that run did report the tab). The seven 4a classes pass it.
 
 ## Unverified items
 

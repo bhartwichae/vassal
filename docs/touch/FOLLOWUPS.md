@@ -42,3 +42,11 @@ is done.
 - [ ] `GestureRecognizerTest`: the 61 tests from Phase 3 cite no spec source each (0 of 61). Only the class Javadoc and
       the section comments name the sources, by group. Add a one-line Javadoc citing its DESIGN.md §4 row or
       DECISIONS.md item to each, as the 21 calibration tests do.
+
+## Phase 4a characterisation tests (2026-12-30)
+
+- [ ] `KeyBufferer.repaintSelectionRect` repaints the bottom edge at `selection.y + selection.width`
+      (MM/KeyBufferer.java:609); probably `height`. Repaint only, not a touch issue; an upstream fix, not ours to make in 4a.
+- [ ] Build: Checkstyle does not check test sources, and `-Dcheckstyle.includeTestSourceDirectory=true` has no effect
+      (TEST_BASELINE "Phase 4a characterisation tests"). Decide whether the touch tests get a direct Checkstyle run (script
+      or CI step), and correct CLAUDE.md "Build and test" if it implies tests are checked.
