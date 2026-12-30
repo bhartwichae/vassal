@@ -29,6 +29,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import VASSAL.build.GameModule;
+import VASSAL.build.module.EdtGameModule;
 import VASSAL.build.module.GameState;
 import VASSAL.build.module.GlobalOptions;
 import VASSAL.build.module.Map;
@@ -61,6 +62,13 @@ import org.mockito.Mockito;
  * {@code scrollAtEdge} read. The map has no board; its size is its edge
  * buffer, 1000 by 800 at zoom 1. The viewport and its ancestors are given a
  * 200 by 100 size by hand, as no layout runs headless.</p>
+ *
+ * <p>The resizes queue component events whose viewport listener runs
+ * {@code Map.updateCenter} on the Swing event thread; {@link EdtGameModule}
+ * makes the mock visible there and drains the queue after set-up. A resize
+ * inside a test (setZoomFactor) can still run {@code updateCenter} on the
+ * event thread, but only after Zoomer has set the auto-centre suppression,
+ * so it changes nothing.</p>
  */
 public class ZoomerTest {
 
@@ -95,6 +103,7 @@ public class ZoomerTest {
     when(gm.isSuppressAutoCenterUpdate()).thenAnswer(i -> suppressAutoCenter);
     staticGm = Mockito.mockStatic(GameModule.class);
     staticGm.when(GameModule::getGameModule).thenReturn(gm);
+    EdtGameModule.install(gm);
 
     map = new Map();
     map.setAttribute(Map.EDGE_WIDTH, "1000");
@@ -105,10 +114,12 @@ public class ZoomerTest {
     for (Container c = viewport; c != null; c = c.getParent()) {
       c.setSize(200, 100);
     }
+    EdtGameModule.drain();
   }
 
   @AfterEach
   public void tearDown() {
+    EdtGameModule.uninstall();
     staticOp.close();
     staticGm.close();
     staticGo.close();

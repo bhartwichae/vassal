@@ -168,7 +168,7 @@ add a dependency. If DESIGN.md is wrong, ambiguous or incomplete, stop on that p
 **Conventions:** Java 17; LGPL header; tabs are a Checkstyle error; follow the existing indentation; Javadoc on every public type and
 method. Log text has no contractions. Every guarantee you write in DESIGN.md or DECISIONS.md states its preconditions.
 
-**Build and test (narrowest first, output to a scratch file, grep for `FAIL|ERROR|BUILD`):**
+**Build and test (narrowest first, output to a scratch file, grep for `FAIL|ERROR|BUILD|Exception in thread`):**
 1. `./mvnw test -pl vassal-app -q -Dcheckstyle.skip=true -Dspotbugs.skip=true -Dclirr.skip=true -Dtest='VASSAL.touch.**.*Test'`
 2. The 4a classes and the TB §3.4 "Always" set, to show mouse behaviour is unchanged.
 3. `./mvnw -q -pl vassal-app compile` with Checkstyle and PMD on.

@@ -43,7 +43,7 @@ not what an implementation happens to do. The implementer (the main session) wil
   use the time and scheduler seams the signatures provide.
 
 ## Run
-The narrowest command from CLAUDE.md, output to a scratch file, grep for `FAIL|ERROR|BUILD`. In a new worktree, add
+The narrowest command from CLAUDE.md, output to a scratch file, grep for `FAIL|ERROR|BUILD|Exception in thread`. In a new worktree, add
 `-am -Dsurefire.failIfNoSpecifiedTests=false`: the sibling module `vassal-deprecation` is not built there yet.
 Against the stubs every test should fail or error. A test that passes against a stub proves nothing: fix it, or name it in the report with the
 reason it passes (for example a "nothing happens" row that a throwing stub cannot reach).
