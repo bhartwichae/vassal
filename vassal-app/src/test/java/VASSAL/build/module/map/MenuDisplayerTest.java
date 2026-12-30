@@ -244,7 +244,7 @@ public class MenuDisplayerTest {
   /**
    * Characterises current behaviour: with popupTrigger true, a breached drag
    * threshold and a lasso do not suppress the menu; those checks sit inside
-   * the non-trigger block (MM/MenuDisplayer.java:264-269). A synthetic
+   * the non-trigger block (MM/MenuDisplayer.java:263-268). A synthetic
    * long-press release after a finger drag would still open the menu.
    */
   @Test

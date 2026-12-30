@@ -37,6 +37,7 @@ import VASSAL.counters.GamePiece;
 import VASSAL.counters.KeyBuffer;
 import VASSAL.counters.PieceFinder;
 import VASSAL.preferences.Prefs;
+import VASSAL.tools.swing.SwingUtils;
 
 import java.awt.Point;
 import java.awt.event.InputEvent;
@@ -70,6 +71,7 @@ public class PieceMoverMouseTest {
   private static final int TOGGLE = SystemUtils.IS_OS_MAC ? InputEvent.META_DOWN_MASK : InputEvent.CTRL_DOWN_MASK;
   private static final int THRESHOLD = 10;
 
+  private boolean savedMacLegacy;
   private MockedStatic<GameModule> staticGm;
   private MockedStatic<GlobalOptions> staticGo;
   private Map map;
@@ -90,6 +92,10 @@ public class PieceMoverMouseTest {
 
   @BeforeEach
   public void setUp() {
+    // On a Mac the legacy default makes Meta+click the context button, which would hide the toggle.
+    savedMacLegacy = SwingUtils.isMacLegacy();
+    SwingUtils.setMacLegacy(false);
+
     final GlobalOptions go = mock(GlobalOptions.class);
     when(go.getDragThreshold()).thenReturn(THRESHOLD);
     staticGo = Mockito.mockStatic(GlobalOptions.class);
@@ -129,6 +135,7 @@ public class PieceMoverMouseTest {
     Map.activeMap = null;
     staticGm.close();
     staticGo.close();
+    SwingUtils.setMacLegacy(savedMacLegacy);
   }
 
   private GamePiece piece() {

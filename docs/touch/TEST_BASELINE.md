@@ -288,8 +288,8 @@ Behaviour pinned that looks wrong or matters for Phase 4b (test name, then sourc
 - `KeyBuffererTest.buttonThreeReleaseDuringBandSelectResolvesIt`: a release that arrives while a band-select from an empty-space
   press is open resolves it, using the release's modifiers (`MM/KeyBufferer.java:398-444`). A synthetic release must not land
   between an empty-space press and its own release.
-- `KeyBuffererTest.buttonThreePressSelectsOnlyThatPiece`: a context-button press selects one piece even in an unexpanded stack
-  (`MM/KeyBufferer.java:252-274`).
+- `KeyBuffererTest.buttonThreePressSelectsOnlyThatPiece`: a context-button press on an unselected piece clears the selection and
+  selects that piece (`MM/KeyBufferer.java:252-274`). The code also does this inside an unexpanded stack (`:268`); not tested.
 - Not tested, seen while reading: `KeyBufferer.repaintSelectionRect` repaints the bottom edge at `selection.y + selection.width`
   (`MM/KeyBufferer.java:609`), probably meant `height`. Repaint only; listed in FOLLOWUPS.md.
 - `MenuDisplayerTest.triggerIgnoresAltAndShift`, `triggerIgnoresBreachedThresholdAndLasso`: with `popupTrigger` true, none of
@@ -303,7 +303,9 @@ Behaviour pinned that looks wrong or matters for Phase 4b (test name, then sourc
   breach, a release at the press point drops (`:1352`).
 - `StackExpanderTest.doubleClickOnEmptySpaceIsConsumed`, `doubleClickOnSingleVisiblePieceStackIsConsumedOnly`: every main-button
   clickCount=2 release is consumed, even when nothing expands, so later multicaster listeners see it consumed
-  (`MM/StackExpander.java:57-69`). `tripleClickDoesNothing`: the test is `== 2` (`:58`).
+  (`MM/StackExpander.java:57-70`). `tripleClickDoesNothing`: the test is `== 2` (`:59`).
+- `ZoomerTest.centerAtWithinToleranceDoesNotScroll`: with a tolerance, `centerAt` scrolls only if the shrunk target rectangle
+  is not already visible (`Map.java:3325-3342`). Pinch uses `centerAt(Point,int,int)`.
 - `ZoomerTest.setZoomFactorSnapsToNearbyLevel`: a factor within 0.005 of a level snaps to it (`MM/Zoomer.java:166-177`).
 - `ZoomerTest.centerAtClampedAtFarEdgeMovesPreferredCenterToActualCentre` and
   `afterSetZoomFactorClampedCenterAtKeepsRequestedCentre`: the viewport change listener copies the actual centre into
@@ -317,6 +319,8 @@ Findings about the test set-up:
 - `getVisibleRect()` is clipped by every ancestor, so the viewport, the scroll pane and the panels above it all need a size headless.
 - `new Zoomer()` loads its button icons by name (`MM/Zoomer.java:285`); without a module archive this ends in `ErrorDialog.bug`
   and an NPE. Stub `Op.load(String)` as `EmbellishmentSerializeTest` does.
+- `KeyBuffererTest` and `PieceMoverMouseTest` set `SwingUtils.setMacLegacy(false)` and restore it: with the Mac legacy default
+  (`GlobalOptions.FORCE_MAC_LEGACY`), Meta+click is also the context button on a Mac, which hides the selection toggle.
 - **Checkstyle does not check test sources in the Maven build.** The plugin runs on main sources only, and
   `-Dcheckstyle.includeTestSourceDirectory=true` had no effect (a tab put into a test went unreported, 2026-12-30). To check test
   files, run Checkstyle directly: resolve `com.puppycrawl.tools:checkstyle:14.5.0` and run

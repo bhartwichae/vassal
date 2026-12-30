@@ -37,6 +37,7 @@ import VASSAL.counters.PieceFinder;
 import VASSAL.counters.PieceVisitorDispatcher;
 import VASSAL.counters.Stack;
 import VASSAL.preferences.Prefs;
+import VASSAL.tools.swing.SwingUtils;
 
 import java.awt.Point;
 import java.awt.Rectangle;
@@ -68,6 +69,7 @@ public class KeyBuffererTest {
   private static final int TOGGLE = SystemUtils.IS_OS_MAC ? InputEvent.META_DOWN_MASK : InputEvent.CTRL_DOWN_MASK;
   private static final int THRESHOLD = 10;
 
+  private boolean savedMacLegacy;
   private MockedStatic<GameModule> staticGm;
   private MockedStatic<GlobalOptions> staticGo;
   private Map map;
@@ -78,6 +80,10 @@ public class KeyBuffererTest {
 
   @BeforeEach
   public void setUp() {
+    // On a Mac the legacy default makes Meta+click the context button, which would hide the toggle.
+    savedMacLegacy = SwingUtils.isMacLegacy();
+    SwingUtils.setMacLegacy(false);
+
     final GlobalOptions go = mock(GlobalOptions.class);
     when(go.getDragThreshold()).thenReturn(THRESHOLD);
     staticGo = Mockito.mockStatic(GlobalOptions.class);
@@ -120,6 +126,7 @@ public class KeyBuffererTest {
     Map.activeMap = null;
     staticGm.close();
     staticGo.close();
+    SwingUtils.setMacLegacy(savedMacLegacy);
   }
 
   private BasicPiece piece(int x, int y) {
@@ -364,8 +371,7 @@ public class KeyBuffererTest {
 
   /**
    * Characterises current behaviour: a button-3 press on an unselected piece
-   * clears the selection and selects that piece alone, even in an unexpanded
-   * stack (MM/KeyBufferer.java:252-274).
+   * clears the selection and selects that piece alone (MM/KeyBufferer.java:252-274).
    */
   @Test
   public void buttonThreePressSelectsOnlyThatPiece() {

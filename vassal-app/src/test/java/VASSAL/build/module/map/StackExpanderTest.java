@@ -128,7 +128,7 @@ public class StackExpanderTest {
   /**
    * Characterises current behaviour: the test is {@code clickCount == 2}, so
    * a third click of a fast triple-click does nothing
-   * (MM/StackExpander.java:58).
+   * (MM/StackExpander.java:59).
    */
   @Test
   public void tripleClickDoesNothing() {
@@ -174,7 +174,7 @@ public class StackExpanderTest {
   /**
    * Characterises current behaviour: a double-click on a stack with only one
    * visible piece changes nothing but is still consumed
-   * (MM/StackExpander.java:62-68).
+   * (MM/StackExpander.java:62-70).
    */
   @Test
   public void doubleClickOnSingleVisiblePieceStackIsConsumedOnly() {
@@ -192,7 +192,7 @@ public class StackExpanderTest {
   /**
    * Characterises current behaviour: a double-click on empty space is
    * consumed too, so later listeners in the multicaster see it consumed
-   * (MM/StackExpander.java:57-68).
+   * (MM/StackExpander.java:57-70).
    */
   @Test
   public void doubleClickOnEmptySpaceIsConsumed() {
