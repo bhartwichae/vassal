@@ -130,17 +130,21 @@ public class MapMouseDispatchTest {
     Map.activeMap = null;
     KeyBuffer.getBuffer().clear();
     DragBuffer.getBuffer().clear();
-    EdtGameModule.drain();
+    EdtGameModule.drainAndHold();
   }
 
   @AfterEach
   public void tearDown() {
-    Map.activeMap = null;
-    KeyBuffer.getBuffer().clear();
-    DragBuffer.getBuffer().clear();
-    EdtGameModule.uninstall();
-    staticGm.close();
-    staticGo.close();
+    try {
+      EdtGameModule.uninstall();
+    }
+    finally {
+      Map.activeMap = null;
+      KeyBuffer.getBuffer().clear();
+      DragBuffer.getBuffer().clear();
+      staticGm.close();
+      staticGo.close();
+    }
   }
 
   private MouseEvent event(int id, int x, int y, int modifiersEx, int clickCount, boolean popup, int button) {

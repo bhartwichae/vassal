@@ -63,12 +63,13 @@ import org.mockito.Mockito;
  * buffer, 1000 by 800 at zoom 1. The viewport and its ancestors are given a
  * 200 by 100 size by hand, as no layout runs headless.</p>
  *
- * <p>The resizes queue component events whose viewport listener runs
- * {@code Map.updateCenter} on the Swing event thread; {@link EdtGameModule}
- * makes the mock visible there and drains the queue after set-up. A resize
- * inside a test (setZoomFactor) can still run {@code updateCenter} on the
- * event thread, but only after Zoomer has set the auto-centre suppression,
- * so it changes nothing.</p>
+ * <p>The resizes queue Swing work (component events whose viewport listener
+ * runs {@code Map.updateCenter}, and layout passes) on the event thread.
+ * {@link EdtGameModule} makes the mock visible there, runs that work after
+ * set-up, and parks the event thread for the test body, so no queued layout
+ * changes the viewport while a test measures it. Without the park,
+ * {@code centerAtUsesZoomedComponentPoint} failed once in a full suite run
+ * (y 725 instead of 750).</p>
  */
 public class ZoomerTest {
 
@@ -114,15 +115,19 @@ public class ZoomerTest {
     for (Container c = viewport; c != null; c = c.getParent()) {
       c.setSize(200, 100);
     }
-    EdtGameModule.drain();
+    EdtGameModule.drainAndHold();
   }
 
   @AfterEach
   public void tearDown() {
-    EdtGameModule.uninstall();
-    staticOp.close();
-    staticGm.close();
-    staticGo.close();
+    try {
+      EdtGameModule.uninstall();
+    }
+    finally {
+      staticOp.close();
+      staticGm.close();
+      staticGo.close();
+    }
   }
 
   private Zoomer addZoomer() {

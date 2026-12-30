@@ -53,11 +53,11 @@ is done.
 
 ## Event-thread fix review (2026-12-30, branch `touch-phase4a-edt`)
 
-- [ ] `EdtGameModule.uninstall()` (T/build/module/EdtGameModule.java:85-93) restores `saved` even if `install()` never ran:
+- [x] (done on `touch-edt-hold`) `EdtGameModule.uninstall()` (T/build/module/EdtGameModule.java:85-93) restores `saved` even if `install()` never ran:
       a `setUp` that throws before `install` (for example `mockStatic(Op)`, ZoomerTest.java:88) would null `theModule` and break
       later `MockModuleTest` subclasses (static `initialized` flag, MockModuleTest.java:13-19). Add an `installed` flag.
-- [ ] MapMouseDispatchTest.java:141 and ZoomerTest.java:122: put `EdtGameModule.uninstall()` in try/finally, so the
+- [x] (done on `touch-edt-hold`) MapMouseDispatchTest.java:141 and ZoomerTest.java:122: put `EdtGameModule.uninstall()` in try/finally, so the
       `staticGm`/`staticGo` mocks are closed even if it throws (InterruptedException from `invokeAndWait`).
-- [ ] EdtGameModule.java:35-36 Javadoc: "no queued listener runs during a test body" overstates; `invokeAndWait` drains only
+- [x] (done on `touch-edt-hold`) EdtGameModule.java:35-36 Javadoc: "no queued listener runs during a test body" overstates; `invokeAndWait` drains only
       events already queued. Say that.
 - [ ] TEST_BASELINE.md §3.4 heading still says "inferred from configuration, not run"; its commands have since been run.
