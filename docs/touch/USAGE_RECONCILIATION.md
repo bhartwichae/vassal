@@ -34,7 +34,7 @@
 usage.csv went from $30.46 (17 rows) to $40.99 (32 rows). Phase 2 dropped by $1.88 (double count); the rest is recovered spend.
 
 ## Left out
-- Desktop scratch session 9bebbeb4 (2026-12-28, $2.74): adb and TWRP on an Android phone, apparently not VASSAL work.
+- Desktop scratch session 9bebbeb4 (2026-12-28, $2.74): adb and TWRP on an Android phone; not VASSAL work (confirmed by the user).
 - Trivial sessions under $0.15 with no work in them (empty or single-command sessions).
 - The session that did this reconciliation (2026-12-30): record it with `/journal` at its end.
 
