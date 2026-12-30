@@ -328,7 +328,7 @@ Findings about the test set-up:
   geometry. `ZoomerTest.centerAtUsesZoomedComponentPoint` then failed (y 725 instead of 750) in a full-suite run, and in 2 of 4
   runs of `-Dtest='VASSAL.build.**.*Test'`; it never failed when run alone. Which queued event changes the viewport is not
   verified. `EdtGameModule.drainAndHold()` now parks the event thread for the test body (released in `uninstall()`, timeout
-  10 s); after that, 0 failures in 6 runs of the same set.
+  10 s); after that, 0 failures in 6 runs of the same set. Full suite on that branch (run by the human, 2026-12-30): exit 0, 1207 tests, 0 failures, 3 skipped, 0 `Exception in thread` traces, BUILD SUCCESS.
   Lesson: a "Tests run ... Failures: 0" grep misses these; also grep the log for `Exception in thread` (§3.4).
 - `getVisibleRect()` is clipped by every ancestor, so the viewport, the scroll pane and the panels above it all need a size headless.
 - `new Zoomer()` loads its button icons by name (`MM/Zoomer.java:285`); without a module archive this ends in `ErrorDialog.bug`
