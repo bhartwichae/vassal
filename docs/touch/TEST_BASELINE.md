@@ -36,7 +36,7 @@ Abbreviations: M = `vassal-app/src/main/java/VASSAL`, T = `vassal-app/src/test/j
 - Other plugins bound to the `test` phase: SpotBugs `check` (`vassal-app/pom.xml:400-403`, `failOnError=false`) and Clirr `check-no-fork` (`:417-419`). So `mvn test` also runs those. Checkstyle runs in `validate` (`:296-298`, CM §9).
 
 ### 1.3 Coverage tool
-None. A grep for `jacoco|coverage|cobertura` in `pom.xml`, `vassal-app/pom.xml`, `Makefile`, `.github` and the developers guide found no hits. No threshold is enforced. Not verified: IDE coverage.
+None. A grep for `jacoco|coverage|cobertura` in `pom.xml`, `vassal-app/pom.xml`, `Makefile`, `.github` and the developers guide found no hits. No threshold is enforced. IntelliJ coverage works on the touch code; see the 2026-12-30 gesture-coverage entry under "Unverified items" for numbers and how to rerun.
 
 ### 1.4 CI (`.github/workflows/`: `package.yml`, `release.yml`)
 - `package.yml:3-7` triggers on push or PR to `main` and `release-3.9`. One job, `runs-on: ubuntu-26.04` (`:15`), Temurin JDK `26.0.2+101` (`:9`, `:41-45`).
@@ -275,6 +275,19 @@ Verified by running (2026-12-29):
 - **CI run (2026-12-29, fork `bhartwichae/vassal`, PR from an empty commit on upstream `main`):** the four jobs that run tests (Linux Generic, MacOS, Windows x86_64, Windows aarch64) each ran 952 tests with 0 failures, 0 errors, 3 skipped, BUILD SUCCESS. 952 vs the local 938 is because CI built current upstream `main`; the local branch is older. `FootprintTest` (6), `ReportStateTest` (3) and `ApplyOnMoveRecursionTest` (2) pass on all four. `package.yml` sets no `DISPLAY` or `xvfb`, so the runs are headless. Debian, Flatpak recipe and Windows x86_32 ran no tests. Windows x86_32 failed in its "get tags" step (`git fetch --depth=1 origin +refs/tags/*:refs/tags/*`, exit 1), before any build; the cause is not confirmed, probably the fork having no upstream tags.
 
 - **Full suite after Phase 3 and the upstream merge (2026-12-30, branch `touch-support` at `6fb1811fc`):** `./mvnw clean`, then `./mvnw test`, run by the human. Counts are from `vassal-app/target/surefire-reports/TEST-*.xml`, not the console log: 1057 tests, 0 failures, 0 errors, 3 skipped (the same count as before; which tests they are was not rechecked). 1057 = 952 (upstream `main`, as in the CI run above, brought in by merge `fc8d2c9dc`) + 105 touch tests: `GestureRecognizerTest` 88, `TouchArchitectureTest` 9, `TouchArchitectureRulesCanFailTest` 8. No existing test was lost.
+
+- **IntelliJ coverage of `VASSAL.touch.gesture` (2026-12-30, branch `touch-support` at `558ba3c2b`):** run through the IntelliJ MCP coverage tools, measuring only the `VASSAL.touch.gesture` package, line coverage without hit counts. The tools cannot merge runs and no saved run configuration runs both test classes, so each class was a separate run.
+
+  | Class | Test run | Lines | Branches | Methods |
+  |---|---|---|---|---|
+  | `GestureRecognizer` (3 classes incl. inner) | `GestureRecognizerTest` (88 pass) | 203/204 | 101/110 | 24/24 |
+  | `GestureConfig` | `GestureRecognizerTest` | 15/15 | 7/8 | 4/4 |
+  | `GestureRecognizer` | `GestureReplayTest` (28 pass) | 183/204 | 83/110 | 22/24 |
+  | `GestureConfig` | `GestureReplayTest` | 13/15 | 4/8 | 4/4 |
+
+  `GestureRecognizer.java` gaps in the unit-test run: line 182 never runs (`throw new IllegalStateException("changed point missing")`, unreachable for a valid `TouchEvent` per the comment at 181). Partly covered branches at lines 110 (`switch (e.type())`), 176 (changed-point loop), 198 (`state == State.TAP_PENDING`), 237, 248, 254 (`p.id() == primaryId`), 276 (drag start condition), 285 (`emulated || tapEmulated` on `DoubleTap`), 348 (`switch (kind)`). Which side of each branch is missing was not checked.
+
+  Gotcha: the coverage tool runs what is already compiled. The first `GestureReplayTest` run failed with `ClassNotFoundException` because the class was missing from `target/test-classes`; build first (IntelliJ Build Project, or `./mvnw -q test-compile -pl vassal-app`).
 
 Still unverified:
 
