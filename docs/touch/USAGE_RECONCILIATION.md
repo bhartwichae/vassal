@@ -39,8 +39,15 @@ usage.csv went from $30.46 (17 rows) to $40.99 (32 rows). Phase 2 dropped by $1.
 - The session that did this reconciliation (2026-12-30): record it with `/journal` at its end.
 
 ## Keeping usage.csv accurate
-- Run `/usage`, then `/journal`, then `/clear` before any further work. Most of the missing cost came from work done after the
+- Run `/journal`, then `/clear` before any further work. Most of the missing cost came from work done after the
   journal entry in the same session.
-- If a session needs a second entry, record only the difference from the previous `/cost` figure.
+- Since 2026-12-30 `/journal` collects usage itself (no pasting): `~/.claude/statusline.py` (the status line, set in
+  `~/.claude/settings.json`) saves Claude Code's status JSON after each response to `~/.claude/usage-snapshots/<session>.json`,
+  and `docs/touch/tools/session_usage.py` turns that snapshot plus the transcript into the Cost line. Cost, API and wall time,
+  lines and plan limits come from the status line; tokens and cost per model are computed from the transcript.
+  The plan-limit figures are `rate_limits.five_hour` and `seven_day`; that they equal the `/usage` bars is inferred, not verified.
+  The figures are as of the last response before `/journal`, so the `/journal` turn itself is not counted.
+- A second `/journal` in one session reports only the difference: each run writes a `<session>.journaled.json` marker.
+  `usage_sessions.py costs` now shows "pasted -" for these entries, because nothing is pasted.
 - The journal's cost table (section "Cost per phase") is generated from usage.csv; it was refreshed after these corrections.
 - To check again later: run `usage_sessions.py costs` and compare each `/journal` line and each "after the last /journal" figure with usage.csv.

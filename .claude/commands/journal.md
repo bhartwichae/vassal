@@ -1,6 +1,7 @@
 ---
 description: Append a short learning-journal entry for this session to vassal docs/touch/journal-inbox.md
-argument-hint: <paste the /usage lines here>
+argument-hint: [optional notes, e.g. what /usage showed if it differs]
+allowed-tools: Bash(python3 -I /home/hardwarebob/git/vassal/docs/touch/tools/session_usage.py:*)
 ---
 
 Write ONE journal entry about THIS session and append it to `/home/hardwarebob/git/vassal/docs/touch/journal-inbox.md`
@@ -13,7 +14,10 @@ Rules:
 - Mark anything not verified as "not verified". Do not invent numbers.
 - Do not edit the .docx, journal.md, or any other file. Do not commit.
 - Get the date with `date +%F`. Get commit hashes only from what this session already showed.
-- Cost: use only the usage text given in the arguments below. If empty, write "cost: not provided".
+- Cost: use only the "Usage collected automatically" line below, copied as it is (it comes from
+  `docs/touch/tools/session_usage.py`: status-line snapshot plus transcript). If it is empty or says no snapshot was found,
+  write "cost: not provided". Do not run the script again: each run moves the "since the last /journal" marker.
+- Notes from the user (below) may add or correct a number; say which numbers came from the user.
 
 Template (keep these headings, drop a section if it is empty):
 
@@ -25,10 +29,12 @@ Template (keep these headings, drop a section if it is empty):
 **Lesson:** one sentence (the takeaway or principle). At most 3 boxes in total across Lesson / Tip / Watch out.
 **Tip:** one sentence (a shortcut or useful command).
 **Watch out:** one sentence (a risk or budget trap).
-**Cost:** <usage text from arguments>; model used; subagents used (yes/no, which).
+**Cost:** <the collected usage line>; model used; subagents used (yes/no, which).
 **Open questions / TODO:** items for the journal's "Open questions" section.
 **Sources:** docs and files used, comma separated.
 
 End with one line: whether the next task should start with `/clear`.
 
-Usage text from the user: $ARGUMENTS
+Usage collected automatically: !`python3 -I /home/hardwarebob/git/vassal/docs/touch/tools/session_usage.py ${CLAUDE_SESSION_ID} || true`
+
+Notes from the user: $ARGUMENTS
