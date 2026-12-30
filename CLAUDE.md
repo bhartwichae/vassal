@@ -76,6 +76,10 @@ Verified from pom.xml, Makefile, and developers-guide/developers-guide.adoc
 
 ## Workflow
 - Work in a git worktree per task. Small, reviewable commits.
+- Roles (DECISIONS.md, "Architect, Implementer and Test writer from Phase 4"): Architect = plan mode in the main session,
+  approved by the human; Implementer = the main session; Test writer = the `test-writer` subagent, from the spec and stub
+  signatures only, before the code; Reviewer = the `reviewer` subagent. The implementer changes a test-writer test only
+  with a spec reason in the commit message.
 - Design decisions go in `docs/touch/DECISIONS.md` (one short entry each). Each entry's heading ends with the phase it
   comes from, for example `## 2026-12-12: Title (Phase 1)`, and it lists `**Phase:**` and, if relevant, `**Depends on:**`.
 - Anything needing real touch hardware: stop, write what to test and what

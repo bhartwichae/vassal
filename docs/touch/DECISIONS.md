@@ -329,3 +329,29 @@ pixels are smaller on the glass (2560x1600 framebuffer for a 1920x1200 panel), s
 long physically there; the takes still pass. One laptop, one person, one take per step: this is not a threshold study.
 **Why:** before Phase 4 builds on the recognizer, it had only seen scripted events. The captures already existed, so this
 costs no hardware session and runs on CI.
+
+## 2026-12-30: Architect, Implementer and Test writer from Phase 4 (Phase 4)
+
+**Phase:** 4 (VASSAL integration), decided before Phase 4 starts
+**Depends on:** 2026-12-30 Agent roles became session modes; a Reviewer agent is added (Phase 3)
+**Decision:** this refines the roles entry above for the three roles it left as session modes.
+1. Architect: stays plan mode in the main session, with the human's approval as the gate. It is not redundant after
+   DESIGN.md: each phase plan fills design gaps (Phase 3 needed four, each a DECISIONS entry) and fixes the public
+   signatures the test writer works from. The Windows design after its spike (DESIGN.md §5.3) is Architect work, as a
+   DESIGN.md amendment the human approves.
+2. Implementer: the main session that holds the approved plan. No agent: a cold subagent would lose the plan context.
+   It may change a test the test writer wrote only with a spec reason in the commit message; the reviewer checks those.
+3. Test writer: a project subagent, `.claude/agents/test-writer.md`. It reads the spec and the public signatures of
+   stubs, never the implementation bodies, and writes only under `src/test`. Order in a code phase: plan (signatures) ->
+   human approval -> stubs committed -> test writer -> main session checks the tests against the spec and commits them ->
+   implementation until they pass -> reviewer.
+4. Characterisation tests on existing VASSAL code (Phase 4a) stay a main session of their own: they must read the code
+   they pin, so a spec-only test writer cannot write them.
+**Why:** in Phase 3 one session wrote the recognizer and its tests, and four review rounds found gaps that tests
+written from the spec alone might have caught. The reviewer restores independence after the code; the test writer
+restores it before.
+**Preconditions:** the independence holds only if the test writer's prompt names stubs, not finished code, and the
+signatures are fixed before it runs. Instructions keep it from reading method bodies; no tool setting enforces that
+(accepted residual).
+**Open:** which model the test writer needs (it inherits the session model; the reviewer's cost is an open question
+too, journal 2026-12-30). Check after its first run in Phase 4b.
