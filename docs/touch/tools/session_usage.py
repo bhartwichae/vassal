@@ -8,7 +8,8 @@ Sources:
 - the session transcript and its subagents/ folder: tokens and computed cost per model, cache share (parsed with
   usage_sessions.scan; the transcript format is internal to Claude Code and may change).
 
-The session is the one named by the argument (a session id), else the one with the newest snapshot.
+The session is the one named by the argument (a session id), else the one with the newest snapshot. A fallback is
+printed as a WARNING and recorded in the marker ("source", "arg"), because other sessions write snapshots too.
 Each run writes a marker ~/.claude/usage-snapshots/<session_id>.journaled.json. The next run in the same session reports
 only the usage since that marker, so a second /journal does not count the first part twice. --no-mark skips the marker.
 
@@ -52,13 +53,14 @@ def load(path):
 
 
 def pick_session(arg):
+	"""Return (session id, snapshot, source); source is "argument" or "fallback" (the newest snapshot)."""
 	if arg and UUID.match(arg):
-		return arg, load(os.path.join(SNAP_DIR, arg + ".json"))
+		return arg, load(os.path.join(SNAP_DIR, arg + ".json")), "argument"
 	snaps = [p for p in glob.glob(os.path.join(SNAP_DIR, "*.json")) if not p.endswith(".journaled.json")]
 	if not snaps:
-		return None, None
+		return None, None, "fallback"
 	newest = max(snaps, key=os.path.getmtime)
-	return os.path.basename(newest)[:-len(".json")], load(newest)
+	return os.path.basename(newest)[:-len(".json")], load(newest), "fallback"
 
 
 def find_transcript(sid, snap):
@@ -78,7 +80,8 @@ def model_part(model, tok, cost):
 def main(argv):
 	mark = "--no-mark" not in argv
 	args = [a for a in argv[1:] if a != "--no-mark"]
-	sid, snap = pick_session(args[0] if args else None)
+	arg = args[0] if args else None
+	sid, snap, source = pick_session(arg)
 	if not sid:
 		print("usage: no status-line snapshot found (is ~/.claude/statusline.py set as the status line?)")
 		return 0
@@ -148,11 +151,14 @@ def main(argv):
 		if snap else None
 	if snap_time:
 		parts.append(f"as of {snap_time:%H:%M}")
+	if source == "fallback":
+		parts.append(f"WARNING: session id not passed (argument {arg!r}), used the newest snapshot {sid[:8]}; "
+			"check that it is this session")
 	print("; ".join(parts))
 
 	if mark and snap:
 		with open(marker_path, "w", encoding="utf-8") as f:
-			json.dump({"time": dt.datetime.now().astimezone().isoformat(), "cost": cost}, f)
+			json.dump({"time": dt.datetime.now().astimezone().isoformat(), "cost": cost, "source": source, "arg": arg}, f)
 	return 0
 
 
