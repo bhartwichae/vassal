@@ -20,3 +20,19 @@ is done.
       Phase 4 or 6 whether integration ignores a pinch whose scale stays close to 1.0, or whether `pinchMinSpanChangePx`
       should grow. When it changes, `GestureReplayTest.step7ThreeFingerTapGivesNoSingleFingerGesture` must be updated.
 - [ ] When the Linux Tier 2 (XI2) source exists, run it against the same takes on hardware and compare with the replay.
+
+## Review of touch-support..touch-replay (2026-12-30, replay test)
+
+- [ ] `GestureReplayTest` step 5: the wayland100 `Drag(BEGIN)`/`Drag(CANCEL)` before the Pan is stated in DECISIONS.md but
+      not asserted; pin it, so the claim cannot silently become false.
+- [ ] DECISIONS.md, replay entry, Result: "finds the intended gesture in every take" is too broad (xorg150 step 7 gives a
+      Pinch; the wayland100 step 5 pan is only about 40 px). Reword to "in every take; two need comment:".
+- [ ] DECISIONS.md, replay entry, Preconditions: also name wayland150, where XWayland reports 1280x800 for the 1920x1200
+      panel, so the px thresholds are about 1.5x longer on the glass.
+- [ ] DECISIONS.md, replay entry, **Depends on**: add "Gesture recognizer details left open by DESIGN.md §4 (Phase 3)"
+      (rule 1, late timers: the replay never ticks between events; rule 4, third finger).
+- [ ] `GestureReplayTest`: assert `Gesture.pointerEmulated()`, for example true for step 1 taps and step 5 pans (the OR
+      rule), since the fixtures carry the flag and §6 relies on it.
+- [ ] `GestureReplayTest` step 7 Javadoc and DECISIONS.md item 1: "slid 32 px in 40 ms, past the 20 px pinch threshold"
+      mixes measures. The finger slid 32 px in 28 ms after the second DOWN; the threshold is on the span change, 23 px at BEGIN.
+- [ ] `GestureReplayTest` step 5 Javadoc: one line is 150 characters; wrap at 120 like the rest of the file.
