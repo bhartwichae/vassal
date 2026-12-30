@@ -152,12 +152,13 @@ States and transitions ("slop" = `tapSlopPx` from the down point):
 | Down, Dragging, LongPressed | second DOWN | Multi; `Drag(CANCEL)` or `LongPress(CANCEL)` if one was active |
 | Down, LongPressed | UP beyond slop | Handled as a MOVE to the UP position, then as the UP: Down gives `Drag(BEGIN)` and `Drag(END)`; LongPressed gives `LongPress(CANCEL)`, then Idle |
 | Dragging | MOVE / UP | `Drag(UPDATE)` / `Drag(END)`, then Idle |
+| LongPressed | MOVE within slop | Nothing (`LongPress` has no UPDATE) |
 | LongPressed | MOVE beyond slop | Cancelled; `LongPress(CANCEL)` |
 | LongPressed | UP within slop | Idle; `LongPress(END)` (integration acts on END) |
 | TapPending | DOWN within distance and interval | Down, marked "second tap"; its UP emits `DoubleTap` instead of `Tap`, then Idle |
 | TapPending | deadline or a DOWN too far away | Idle (a far DOWN is handled as a new Idle DOWN) |
 | Multi | MOVE | First threshold passed decides: `Pan(BEGIN)` or `Pinch(BEGIN)`, then UPDATEs. Locked until fewer than 2 fingers. |
-| Multi | UP leaving fewer than 2 fingers | `Pan(END)` / `Pinch(END)`; Cancelled until every finger is up (the last finger does not start a drag) |
+| Multi | UP leaving fewer than 2 fingers | `Pan(END)` / `Pinch(END)` if one began, nothing if neither did. The END is computed with the lifted finger at its UP position, so it includes any jump from the last MOVE. Cancelled until every finger is up (the last finger does not start a drag) |
 | Multi | a third DOWN | Ignored; the first two fingers keep the gesture |
 | any | CANCEL, `reset()` | Cancelled or Idle; the active gesture gets `CANCEL` (nothing for `reset()`) |
 | Cancelled | last UP | Idle |
@@ -165,6 +166,16 @@ States and transitions ("slop" = `tapSlopPx` from the down point):
 `Tap` is emitted before a possible `DoubleTap`, the way AWT reports clickCount 1 and then 2. A handler must accept
 `Tap` followed by `DoubleTap`. The Phase 1 emulation hand-over (a second finger taking over emulation, with a position jump)
 looks like UP plus DOWN to a Tier 1 source; the double-tap distance rule keeps it from becoming a double tap.
+
+Values carried by each gesture (decided by the human on 2026-12-30, from the test-writer calibration in DECISIONS.md):
+- `timeNanos` is the time of the event that caused the gesture. A gesture started by a deadline (`LongPress(BEGIN)`)
+  carries the deadline, also when a late event fires it.
+- `Tap` and `DoubleTap` carry their own DOWN point (for `DoubleTap`, the second DOWN), not the UP position.
+- `Drag`: `startX`, `startY` are the DOWN point; `x`, `y` are the finger's position at that event (the MOVE or UP
+  position, or the last known position for a `CANCEL`).
+- `LongPress`: `x`, `y` are the finger's current position: its last known position at BEGIN and on a `CANCEL` from a
+  second DOWN or a CANCEL event, the MOVE position on a `CANCEL` from a move beyond the slop, the UP position at END.
+- `Pan` and `Pinch`: the centroid of the first two fingers at that event; `dx`, `dy` and `scale` as in §3.
 
 **Phase 3 tests:** `T/touch/gesture/GestureRecognizerTest` uses `FakeTouchSource` (test scope, in `T/touch/api/`), which
 implements `TouchSource` and has a script builder such as `down(1, 10, 10).at(0).move(1, 40, 10).at(50).up(1).at(80)`.

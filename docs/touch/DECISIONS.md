@@ -395,6 +395,8 @@ The agent also reported two gaps that the spec does decide. The tie goes to Pan 
 disarmed in Multi, because the table has no deadline row for Multi.
 **Questions for the human:** gaps 1, 4, 6 and 7: should DESIGN.md §4 state the code's choice, or should the choice
 change? Gaps 2, 3, 5 and 8 follow from the code's structure; say if you want them written into §4 too.
+**Resolved 2026-12-30:** the human chose to write gaps 2, 3, 4 and 5 into DESIGN.md §4 as the code decided them,
+because the Phase 4b bridge relies on them and its test writer reads only the spec. Gaps 1, 6, 7 and 8 stay open.
 **Coverage** (IntelliJ, `GestureRecognizer` branches): `GestureRecognizerTest` before 101/110 (91.8%), after 102/110
 (92.7%); the new branch is the DoubleTap `emulated` short-circuit (:285). The remaining branches are guards the spec
 makes unreachable: switch paths with no case (:110, :348), the changed point missing from an event (:176, ruled out by
