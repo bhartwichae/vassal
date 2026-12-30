@@ -280,7 +280,9 @@ but the integration's own gesture state may be stale.
    - rules 5 and 7: a class placed directly in `VASSAL.touch.platform` is outside the rule 5 slices; ArchUnit cannot see
      `META-INF/services` files or class names in strings. None exist yet; Phase 5 reviews them.
 5. Found in the fourth review: `Pan(BEGIN)` and `Pan(UPDATE)` were emitted before `lastCentroid` was set, and `endMulti` emitted
-   before `kind` was cleared. Every emit site now sets all state first, so the "handler throws" entry above holds as written.
+   before `kind` was cleared. Every emit site now sets all state first, except the CANCEL emits in `cancelActive`, whose state
+   the `finally` in `onEvent` clears. So the "handler throws" entry above holds as written, if `cancelActive` is only called
+   from inside `onEvent`.
    `FakeTouchSource.stop()` clears its state before it calls the sink.
 **Why:** each review found one more JDK route and blocked the merge; without a threat model that has no end. Severity definitions
 that go with it are in CLAUDE.md (Workflow).
