@@ -88,7 +88,7 @@ Verified from pom.xml, Makefile, and developers-guide/developers-guide.adoc
      Known routes left open go in the accepted-residuals list in DECISIONS.md.
   3. Every guarantee in DESIGN.md or DECISIONS.md states its preconditions (for example "if the handler does not throw").
   4. Use high effort (`/effort high`) for rules and state machines; routine edits do not need it.
-- Review loop: merge when a review has no blocker or should-fix; nits go to a follow-up list, not another round.
+- Review loop: merge when a review has no blocker or should-fix; nits go to the follow-up list `docs/touch/FOLLOWUPS.md`, not another round.
   Severities: **blocker** breaks the build, a test or a hard rule; **should-fix** is a real bug, a rule an honest contributor
   could break by accident, or a false claim in DESIGN.md or DECISIONS.md; **nit** is everything else, including routes already
   on the accepted-residuals list or reachable only by a deliberate bypass.
