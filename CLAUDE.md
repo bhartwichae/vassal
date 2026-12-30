@@ -71,6 +71,8 @@ Verified from pom.xml, Makefile, and developers-guide/developers-guide.adoc
 - Build (fast, no checks): `./mvnw clean package -DskipTests=true -Dcheckstyle.skip=true -Dspotbugs.skip=true -Dmaven.javadoc.skip=true -Dasciidoctor.skip=true -Dclirr.skip=true`
 - Compile with Checkstyle on: `./mvnw -q compile` (Checkstyle runs in validate and fails the build; PMD also fails on violations).
 - Test: `./mvnw test` (or `make test`). Single class: `./mvnw test -pl vassal-app -Dtest=ClassName`.
+  In a new worktree add `-am -Dsurefire.failIfNoSpecifiedTests=false`: the sibling module `vassal-deprecation` is not
+  built there yet, so `-pl vassal-app` alone fails to resolve it.
 - Style: tabs are an error; no source license-header check, but copy the LGPL header from existing files (e.g. `Zoomer.java:1-12`).
 - Always run the build and relevant tests before reporting a task done.
 

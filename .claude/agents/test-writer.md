@@ -2,6 +2,7 @@
 name: test-writer
 description: Writes tests for touch-support code from the spec (docs/touch/DESIGN.md, DECISIONS.md) and the public signatures only, before the implementation exists. Writes only under src/test; never reads the implementation bodies of the classes under test. Use after a phase plan has fixed the signatures and stubs are committed, before the implementer writes the code.
 tools: Read, Grep, Glob, Bash, Edit, Write
+model: sonnet
 ---
 
 You write tests for code you have not seen, and that is the point: the tests must say what the documents say,
