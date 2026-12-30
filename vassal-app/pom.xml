@@ -6,7 +6,7 @@
     <parent>
         <groupId>org.vassalengine</groupId>
         <artifactId>vassal-parent</artifactId>
-        <version>3.8.3-SNAPSHOT</version>
+        <version>3.8.5-SNAPSHOT</version>
     </parent>
 
     <artifactId>vassal-app</artifactId>
@@ -38,7 +38,7 @@
         <dependency>
             <groupId>ch.qos.logback</groupId>
             <artifactId>logback-classic</artifactId>
-            <version>1.6.8</version>
+            <version>1.6.10</version>
         </dependency>
         <dependency>
             <groupId>com.miglayout</groupId>
@@ -63,7 +63,7 @@
         <dependency>
             <groupId>org.tukaani</groupId>
             <artifactId>xz</artifactId>
-            <version>1.12</version>
+            <version>1.13</version>
         </dependency>
         <dependency>
             <groupId>gnu.getopt</groupId>
@@ -78,7 +78,7 @@
         <dependency>
           <groupId>org.apache.httpcomponents.client5</groupId>
           <artifactId>httpclient5</artifactId>
-          <version>5.6.5</version>
+          <version>5.7</version>
         </dependency>
         <dependency>
             <groupId>org.apache.xmlgraphics</groupId>
@@ -128,7 +128,7 @@
         <dependency>
             <groupId>org.apache.maven</groupId>
             <artifactId>maven-artifact</artifactId>
-            <version>3.10.2</version>
+            <version>3.10.3</version>
         </dependency>
         <dependency>
             <groupId>org.ow2.asm</groupId>
@@ -146,7 +146,27 @@
             <artifactId>jsoup</artifactId>
             <version>1.24.1</version>
         </dependency>
-
+        <dependency>
+          <groupId>com.github.zafarkhaja</groupId>
+          <artifactId>java-semver</artifactId>
+          <version>0.10.2</version>
+        </dependency>
+        <dependency>
+          <groupId>com.fasterxml.jackson.core</groupId>
+          <artifactId>jackson-core</artifactId>
+          <version>2.23.1</version>
+        </dependency>
+        <dependency>
+          <groupId>com.fasterxml.jackson.core</groupId>
+          <artifactId>jackson-annotations</artifactId>
+          <version>2.23</version>
+        </dependency>
+        <dependency>
+          <groupId>com.fasterxml.jackson.core</groupId>
+          <artifactId>jackson-databind</artifactId>
+          <version>2.23.1</version>
+        </dependency>
+        
         <!-- Test Dependencies -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>
@@ -194,7 +214,7 @@
         <dependency>
             <groupId>org.mockito</groupId>
             <artifactId>mockito-core</artifactId>
-            <version>5.24.0</version>
+            <version>5.25.0</version>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -313,6 +333,7 @@
                 <failOnViolation>true</failOnViolation>
                 <printFailingErrors>true</printFailingErrors>
                 <analysisCache>true</analysisCache>
+                <linkXRef>false</linkXRef>
                 <rulesets>
                     <ruleset>src/test/resources/pmd.xml</ruleset>
                 </rulesets>

@@ -17,11 +17,66 @@
   ],
   "changes": [
     {
+      "in": "3.8.5",
+      "since": "3.8.4",
+      "new_features": [
+        { "num": 15395, "desc": "Add UI to browse the Game Library and download from it" }
+      ],
+      "bug_fixes": [
+        { "num": 15449, "desc": "Fix for setting Regular Grid Numbering combo box values" },
+        { "num": 15444, "desc": "Stop at the end of a short build file when looking for its type" },
+        { "num": 15443, "desc": "Don't crash the Editor search on a Global Property with no name" }
+      ],
+      "improvements": [
+        { "num": 15455, "desc": "Remove duplicate check for GAME_FILENAME_PROPERTY" },
+        { "num": 15422, "desc": "Check that jlink produced Windows executables of the intended types" },
+        { "num": 15407, "desc": "Added script for building the projects cache" }
+      ],
+      "other": [
+        { "num": 15475, "desc": "Upgraded maven-enforcer-plugin to 3.8.0" },
+        { "num": 15470, "desc": "Upgraded asciidoctor-maven-plugin to 3.3.0" },        { "num": 15469, "desc": "Upgraded maven-wrapper to 3.4.0" },
+        { "num": 15466, "desc": "Upgraded maven-source-plugin to 3.5.0" },
+        { "num": 15464, "desc": "Upgraded logback-classic to 1.6.1" },
+        { "num": 14562, "desc": "Resolve PMD warnings" },
+        { "num": 14561, "desc": "Cleanup Javadoc warnings" },
+        { "num": 15460, "desc": "Upgraded jackson-core to 2.23.1" },
+        { "num": 15459, "desc": "Upgraded jackson-databind to 2.23.1" },
+        { "num": 15458, "desc": "Upgraded xz to 1.13" },
+        { "num": 15457, "desc": "Upgraded httpclient5 to 5.7" },
+        { "num": 15456, "desc": "Upgraded maven-surefire-plugin to 3.7.0" },
+        { "num": 15452, "desc": "Upgraded apache-maven to 3.10" },
+        { "num": 15451, "desc": "Upgraded maven-artifact to 3.10.3" },
+        { "num": 15450, "desc": "Upgraded httpclient5 to 5.6.6" },
+        { "num": 15448, "desc": "Upgraded license-maven-plugin to 2.10.1" },
+        { "num": 15441, "desc": "Upgraded asciidoctorj-pdf to 2.3.28" },
+        { "num": 15440, "desc": "Upgraded exec-maven-plugin to 3.8.0" },
+        { "num": 15439, "desc": "Upgraded checkstyle to 14.5.0" },
+        { "num": 15437, "desc": "Updated bundled Java to 27.0.1.1+4 (Windows x86_64)" },
+        { "num": 15433, "desc": "Upgraded jackson-annotations to 2.23" },
+        { "num": 15430, "desc": "Upgraded mockito-core to 5.25.0" }
+      ]
+    },
+    {
+      "in": "3.8.4",
+      "since": "3.8.3",
+      "new_features": [
+      ],
+      "bug_fixes": [
+        { "num": 15423, "desc": "Ensure that jlink/lipo made a universal MacOS executable" }
+      ],
+      "improvements": [
+      ],
+      "other": [
+      ]
+    },
+    {
       "in": "3.8.3",
       "since": "3.8.2",
       "new_features": [
       ],
       "bug_fixes": [
+        { "num": 15404, "desc": "Place an ADC2 setup stack by position when the grid cannot name it" },
+        { "num": 15403, "desc": "Ensure a Game Piece Image Definitions manager exists during build" },
         { "num": 15380, "desc": "An unreadable piece definition should not prevent opening the module" },
         { "num": 15379, "desc": "Skip an empty slot when looking for an At-Start Stack's top piece" },
         { "num": 13578, "desc": "Don't crash the Editor search on a component with an unset field" },
@@ -56,7 +111,8 @@
         { "num": 15411, "desc": "Upgraded license-maven-plugin to 2.10.0" },
         { "num": 15398, "desc": "Upgraded apache-maven to 3.10.2" },
         { "num": 15397, "desc": "Upgraded maven-artifact to 3.10.2" },
-        { "num": 15396, "desc": "Upgraded logback-classic to 1.6.8" }
+        { "num": 15396, "desc": "Upgraded logback-classic to 1.6.8" },
+        { "num": 15373, "desc": "Updated bundled Java to 27.0.1.1+5 (Windows x86_64, aarch64; MacOS), 21.0.13.1+5 (Windows x86_32)" }
       ]
     },
     {

@@ -1,5 +1,43 @@
-3.8.3 - ???
+3.8.5 - ???
 
+* 15475: Upgraded maven-enforcer-plugin to 3.8.0
+* 15470: Upgraded asciidoctor-maven-plugin to 3.3.0
+* 15469: Upgraded maven-wrapper to 3.4.0
+* 15466: Upgraded maven-source-plugin to 3.5.0
+* 15464: Upgraded logback-classic to 1.6.10
+* 14562: Resolve PMD warnings
+* 14561: Cleanup Javadoc warnings
+* 15460: Upgraded jackson-core to 2.23.1
+* 15459: Upgraded jackson-databind to 2.23.1
+* 15458: Upgraded xz to 1.13
+* 15457: Upgraded httpclient5 to 5.7
+* 15456: Upgraded maven-surefire-plugin to 3.7.0
+* 15455: Remove duplicate check for GAME_FILENAME_PROPERTY
+* 15452: Upgraded apache-maven to 3.10.3
+* 15451: Upgraded maven-artifact to 3.10.3
+* 15450: Upgraded httpclient5 to 5.6.6
+* 15449: Fix for setting Regular Grid Numbering combo box values
+* 15448: Upgraded license-maven-plugin to 2.10.1
+* 15444: Stop at the end of a short build file when looking for its type
+* 15443: Don't crash the Editor search on a Global Property with no name
+* 15441: Upgraded asciidoctorj-pdf to 2.3.28
+* 15440: Upgraded exec-maven-plugin to 3.8.0
+* 15439: Upgraded checkstyle to 14.5.0
+* 15437: Updated bundled Java to 27.0.1.1+4 (Windows x86_64)
+* 15433: Upgraded jackson-annotations to 2.23
+* 15430: Upgraded mockito-core to 5.25.0
+* 15407: Added script for building the projects cache
+* 15422: Check that jlink produced Windows executables of the intended types
+* 15395: Add UI to browse the Game Library and download from it
+
+3.8.4 - 29 November 2026
+
+* 15423: Ensure that jlink/lipo made a universal MacOS executable
+
+3.8.3 - 28 November 2026
+
+* 15404: Place an ADC2 setup stack by position when the grid cannot name it
+* 15403: Ensure a Game Piece Image Definitions manager exists during build
 * 15416: Resolve Asciidoctor warnings
 * 15412: Don't use deprecated CloseableHttpClient.execute method
 * 15411: Upgraded license-maven-plugin to 2.10.0
@@ -18,6 +56,8 @@
 * 15375: Say which part of creating a component failed, and treat a bad
     attribute value as bad data
 * 15374: Expected response code for updateConnections is now 200, not 201
+* 15373: Updated bundled Java to 27.0.1.1+5 (Windows x86_64, aarch64; MacOS),
+    21.0.13.1+5 (Windows x86_32)
 * 15372: Ensure that HTTP POSTs are in UTF-8
 * 15371: Don't show empty Turn Window after cancelling from SetDialog
 * 15370: Take a Stack off the map before forgetting which map it was on

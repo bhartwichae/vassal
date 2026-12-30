@@ -6,9 +6,10 @@
 #
 L4J_VERSION=3.50
 LIPO_VERSION=0.8.4
-TEMURIN_RELEASE=26.0.2.1+1
-LIBERICA_RELEASE=26.0.2+13
-LIBERICA_WIN32_RELEASE=21.0.12.1+1
+TEMURIN_RELEASE=27.0.1.1+4
+TEMURIN_MACOS_RELEASE=25.0.5.1+2
+LIBERICA_RELEASE=27.0.1.1+5
+LIBERICA_WIN32_RELEASE=21.0.13.1+5
 
 # --- Variables used below -------------------------------------------
 #
@@ -206,7 +207,7 @@ get_temurin_jdk() {
     filename=$(basename "$url")
 
     if [ "x$url" = "x" ] ; then
-        echo "Failed get to Temurin download URL for ${release}/${os}/${arch}" > /dev/stderr
+        echo "Failed to get Temurin download URL for ${release}/${os}/${arch}" > /dev/stderr
         exit 1
     fi
 
