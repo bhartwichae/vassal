@@ -1,0 +1,10 @@
+# Phase 1 XI2 capture xinput-wayland150-g3-20261212-174919.txt (touch-spike), config wayland150, step 3: single-finger press and hold, about 1 second
+# Made by docs/touch/tools/xi2_to_replay.py. Columns: time_ms,type,id,x,y,emulating
+8923108,DOWN,29,968.99,1912.97,1
+8923508,MOVE,29,969.99,1908.97,1
+8923514,MOVE,29,969.99,1908.97,1
+8923519,MOVE,29,969.99,1908.97,1
+8923526,MOVE,29,969.99,1908.97,1
+8923530,MOVE,29,969.99,1908.97,1
+8923613,MOVE,29,969.99,1908.97,1
+8924525,UP,29,969.99,1908.97,1
