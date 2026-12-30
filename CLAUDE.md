@@ -18,7 +18,7 @@ must mean adding one adapter module and touching nothing else.
 - One task per session. Run /clear between tasks. Do not carry context over.
 - Keep final reports short: what changed, what was tested, open questions.
 - Builds and tests: always run the narrowest command (`-pl vassal-app -Dtest=ClassName`, `-q`),
-  write the output to a file and grep it for `FAIL|ERROR|BUILD`. Never stream a full Maven log
+  write the output to a file and grep it for `FAIL|ERROR|BUILD|Exception in thread` (the last catches Swing event-thread exceptions, which print but fail no test). Never stream a full Maven log
   into the conversation. For a full `./mvnw test`, offer to let the human run it in their terminal or
   IntelliJ and paste only the failures.
 - Test coverage questions: read `docs/touch/CODEBASE_MAP.md` section 8 and
