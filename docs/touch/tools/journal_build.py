@@ -515,8 +515,42 @@ class Doc:
                 st = st.replace("</w:settings>", fp + "</w:settings>")
             self.parts["word/settings.xml"] = st.encode()
 
+    def renumber_footnotes(self):
+        """Store the footnotes in the order their references appear, with ids counting up.
+
+        footnote_ref gives each new footnote the next free id and appends it to footnotes.xml,
+        so an entry placed in an earlier section gets a higher id than the footnotes after it.
+        Word matches footnotes by id, but LibreOffice pairs the n-th reference with the n-th
+        footnote in footnotes.xml and then shows another entry's sources. Separator footnotes
+        (those with a w:type) keep their ids and their place; footnotes that nothing references
+        are kept after the referenced ones."""
+        name = "word/footnotes.xml"
+        refs = self.doc.findall(".//w:footnoteReference", NS)
+        if name not in self.parts or not refs:
+            return
+        fx = etree.fromstring(self.parts[name])
+        notes = {f.get(q("id")): f for f in fx.findall("w:footnote", NS) if f.get(q("type")) is None}
+        ref_ids = [r.get(q("id")) for r in refs]
+        if len(set(ref_ids)) != len(ref_ids):
+            raise SystemExit("a footnote is referenced twice: %r" % sorted(i for i in ref_ids if ref_ids.count(i) > 1))
+        missing = [i for i in ref_ids if i not in notes]
+        if missing:
+            raise SystemExit("dangling footnote reference(s): %r" % missing)
+        typed = [int(f.get(q("id"))) for f in fx.findall("w:footnote", NS) if f.get(q("type")) is not None]
+        start = max(typed + [0]) + 1
+        for f in notes.values():
+            fx.remove(f)
+        unreferenced = [i for i in notes if i not in ref_ids]  # kept, after the referenced ones
+        for k, old in enumerate(ref_ids + unreferenced):
+            notes[old].set(q("id"), str(start + k))
+            fx.append(notes[old])
+        for k, r in enumerate(refs):
+            r.set(q("id"), str(start + k))
+        self.parts[name] = etree.tostring(fx, xml_declaration=True, encoding="UTF-8", standalone=True)
+
     # -- writing --
     def save(self, out):
+        self.renumber_footnotes()
         self.parts["word/document.xml"] = etree.tostring(
             self.doc, xml_declaration=True, encoding="UTF-8", standalone=True)
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
@@ -654,9 +688,12 @@ def verify(path):
             etree.fromstring(z.read(n))
     ids = re.findall(r'footnoteReference w:id="(\d+)"', z.read("word/document.xml").decode())
     if ids:
-        fx = z.read("word/footnotes.xml").decode()
+        fx = etree.fromstring(z.read("word/footnotes.xml"))
+        stored = [f.get(q("id")) for f in fx.findall("w:footnote", NS) if f.get(q("type")) is None]
         for i in ids:
-            assert 'w:id="%s"' % i in fx, "dangling footnote %s" % i
+            assert i in stored, "dangling footnote %s" % i
+        # LibreOffice pairs references and footnotes by position, not by id (see renumber_footnotes).
+        assert stored[:len(ids)] == ids, "footnotes.xml order differs from the reference order: %r vs %r" % (stored, ids)
     return len(ids)
 
 
