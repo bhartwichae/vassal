@@ -32,19 +32,23 @@ public record GestureConfig(double tapSlopPx, double doubleTapDistancePx, long d
                             long longPressMillis, double pinchMinSpanChangePx, double panMinMovePx) {
 
   /**
+   * The longest allowed duration: one hour. It keeps every deadline far from overflowing a {@code long} of nanoseconds.
+   */
+  public static final long MAX_DURATION_MILLIS = 3_600_000L;
+
+  /**
    * Validates the thresholds.
    *
-   * @throws IllegalArgumentException if a value is not finite and positive
+   * @throws IllegalArgumentException if a value is not finite and positive,
+   *     or a duration is above {@link #MAX_DURATION_MILLIS}
    */
   public GestureConfig {
     requirePositive(tapSlopPx, "tapSlopPx");
     requirePositive(doubleTapDistancePx, "doubleTapDistancePx");
     requirePositive(pinchMinSpanChangePx, "pinchMinSpanChangePx");
     requirePositive(panMinMovePx, "panMinMovePx");
-    if (doubleTapIntervalMillis <= 0 || longPressMillis <= 0) {
-      throw new IllegalArgumentException("durations must be positive: "
-        + doubleTapIntervalMillis + ", " + longPressMillis);
-    }
+    requireDuration(doubleTapIntervalMillis, "doubleTapIntervalMillis");
+    requireDuration(longPressMillis, "longPressMillis");
   }
 
   /**
@@ -54,6 +58,13 @@ public record GestureConfig(double tapSlopPx, double doubleTapDistancePx, long d
    */
   public static GestureConfig defaults() {
     return new GestureConfig(20, 40, 400, 600, 20, 20);
+  }
+
+  private static void requireDuration(long millis, String name) {
+    if (millis <= 0 || millis > MAX_DURATION_MILLIS) {
+      throw new IllegalArgumentException(
+        name + " must be positive and at most " + MAX_DURATION_MILLIS + " ms: " + millis);
+    }
   }
 
   private static void requirePositive(double value, String name) {

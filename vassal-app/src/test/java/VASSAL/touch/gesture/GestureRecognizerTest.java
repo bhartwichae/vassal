@@ -399,6 +399,74 @@ public class GestureRecognizerTest {
     assertEquals(List.of(new Gesture.Pan(Phase.BEGIN, 0, 30, 50, 30, 1030 * MS, true)), out);
   }
 
+  // --- Thresholds at their exact values ---
+
+  @Test
+  public void doubleTapAtExactlyTheDistanceCounts() {
+    play(script().down(1, 10, 10).at(0).up(1).at(80).down(1, 50, 10).at(200).up(1).at(260));
+    assertEquals(List.of(tap(10, 10, 80), new Gesture.DoubleTap(50, 10, 260 * MS, false)), out);
+  }
+
+  @Test
+  public void doubleTapJustBeyondTheDistanceIsTwoTaps() {
+    play(script().down(1, 10, 10).at(0).up(1).at(80).down(1, 51, 10).at(200).up(1).at(260));
+    assertEquals(List.of(tap(10, 10, 80), tap(51, 10, 260)), out);
+  }
+
+  @Test
+  public void panStartsAtExactlyTheThreshold() {
+    play(script().down(1, 0, 0).at(0).down(2, 100, 0).at(10).move(1, 0, 20).at(20).move(2, 100, 19).at(30));
+    assertEquals(List.of(), out);
+    play(script().move(2, 100, 20).at(40));
+    assertEquals(List.of(pan(Phase.BEGIN, 0, 20, 50, 20, 40)), out);
+  }
+
+  @Test
+  public void pinchStartsAtExactlyTheThreshold() {
+    play(script().down(1, 0, 0).at(0).down(2, 100, 0).at(10).move(2, 119, 0).at(20));
+    assertEquals(List.of(), out);
+    play(script().move(2, 120, 0).at(30));
+    assertEquals(List.of(pinch(Phase.BEGIN, 1.0, 60, 0, 30)), out);
+  }
+
+  @Test
+  public void secondFingerOnASecondTapGivesMultiNotADoubleTap() {
+    play(script().down(1, 10, 10).at(0).up(1).at(80)
+      .down(1, 12, 10).at(200).down(2, 112, 10).at(210).move(2, 142, 10).at(220)
+      .up(2).at(230).up(1).at(240));
+    assertEquals(List.of(
+      tap(10, 10, 80),
+      pinch(Phase.BEGIN, 1.0, 77, 10, 220),
+      pinch(Phase.END, 1.0, 77, 10, 230)), out);
+  }
+
+  // --- Robustness ---
+
+  @Test
+  public void deadlinesWorkWhenTheClockWraps() {
+    final long t0 = Long.MAX_VALUE - 100 * MS;
+    r.onEvent(new TouchEvent(TouchEvent.Type.DOWN, 1, List.of(new TouchPoint(1, 10, 10, false)), t0));
+    r.onTick(t0 + 100 * MS);
+    assertEquals(List.of(), out, "the deadline has wrapped below zero but is still 500 ms away");
+    r.onTick(t0 + 600 * MS);
+    assertEquals(List.of(new Gesture.LongPress(Phase.BEGIN, 10, 10, t0 + 600 * MS, false)), out);
+  }
+
+  @Test
+  public void aThrowingHandlerLeavesNoFingerDown() {
+    final boolean[] thrown = {false};
+    r = new GestureRecognizer(GestureConfig.defaults(), g -> {
+      if (!thrown[0]) {
+        thrown[0] = true;
+        throw new IllegalStateException("handler failed");
+      }
+      out.add(g);
+    });
+    assertThrows(IllegalStateException.class, () -> play(script().down(1, 10, 10).at(0).up(1).at(80)));
+    play(script().down(1, 200, 200).at(1000).up(1).at(1080));
+    assertEquals(List.of(tap(200, 200, 1080)), out, "the same id is a new finger, not a duplicate DOWN");
+  }
+
   // --- An UP away from the last MOVE (a source that coalesces moves) ---
 
   @Test
@@ -532,6 +600,10 @@ public class GestureRecognizerTest {
     assertEquals(new GestureConfig(20, 40, 400, 600, 20, 20), GestureConfig.defaults());
     assertThrows(IllegalArgumentException.class, () -> new GestureConfig(-1, 40, 400, 600, 20, 20));
     assertThrows(IllegalArgumentException.class, () -> new GestureConfig(20, 40, 0, 600, 20, 20));
+    assertThrows(IllegalArgumentException.class,
+      () -> new GestureConfig(20, 40, 400, GestureConfig.MAX_DURATION_MILLIS + 1, 20, 20));
+    assertEquals(GestureConfig.MAX_DURATION_MILLIS,
+      new GestureConfig(20, 40, GestureConfig.MAX_DURATION_MILLIS, 600, 20, 20).doubleTapIntervalMillis());
   }
 
   // --- Property checks ---

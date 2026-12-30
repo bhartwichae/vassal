@@ -125,10 +125,15 @@ public final class GestureRecognizer {
     case UP:
       if (active.containsKey(p.id())) {
         active.put(p.id(), p);
-        handleUp(p, t);
-        active.remove(p.id());
-        if (state == State.CANCELLED && active.isEmpty()) {
-          state = State.IDLE;
+        try {
+          handleUp(p, t);
+        }
+        finally {
+          // runs even if the handler throws, so the finger is never left recorded as down
+          active.remove(p.id());
+          if (state == State.CANCELLED && active.isEmpty()) {
+            state = State.IDLE;
+          }
         }
       }
       break;
@@ -173,7 +178,8 @@ public final class GestureRecognizer {
   }
 
   private void fireDue(long now) {
-    if (!hasDeadline || deadline > now) {
+    // compared by subtraction, as System.nanoTime() requires, so a wrapped clock still works
+    if (!hasDeadline || deadline - now > 0) {
       return;
     }
     final long due = deadline;

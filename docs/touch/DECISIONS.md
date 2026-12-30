@@ -147,8 +147,7 @@ count events twice, because it emits nothing Swing has not already seen. There i
 
 **Phase:** 2 (Design)
 **Depends on:** 2026-12-29 Touch code lives in vassal-app packages (Phase 2)
-**Decision:** add `com.tngtech.archunit:archunit-junit5` in test scope to `vassal-app/pom.xml` in Phase 3. Version **1.5.1** (latest release on Maven Central, 2026-12-30); its JUnit 5 engine runs on the
-project's JUnit 6.1.3 platform (checked in Phase 3).
+**Decision:** add `com.tngtech.archunit:archunit-junit5` in test scope to `vassal-app/pom.xml` in Phase 3. The version is fixed then.
 **Why:** CLAUDE.md requires an automatic check of the layer rules, and with packages instead of modules nothing else enforces them.
 Apache 2.0, pure Java, test scope only, so it is not shipped.
 
@@ -192,6 +191,31 @@ position, then as the UP. Down therefore gives `Drag(BEGIN)` and `Drag(END)` at 
 **Why:** found in review. A source that coalesces moves, or an XI2 TouchEnd whose position differs from the last update, would otherwise
 turn a short swipe into a Tap or fire a long-press popup after the finger slid away. Treating the UP position as a last MOVE gives the
 same result as if the source had sent that MOVE.
+
+## 2026-12-30: ArchUnit version 1.5.1 (Phase 3)
+
+**Phase:** 3 (Gesture recognizer)
+**Depends on:** 2026-12-29 ArchUnit as a test dependency (Phase 2)
+**Decision:** `com.tngtech.archunit:archunit-junit5` **1.5.1**, test scope (latest release on Maven Central, 2026-12-30).
+**Why:** the Phase 2 entry left the version to Phase 3. Its JUnit 5 engine runs on the project's JUnit 6.1.3 platform (checked).
+
+## 2026-12-30: Review fixes: rules proven to fail, no reflection in gesture, wrap-safe deadlines (Phase 3)
+
+**Phase:** 3 (Gesture recognizer)
+**Depends on:** 2026-12-30 Gesture recognizer details left open by DESIGN.md §4 (Phase 3)
+**Decision:**
+1. `TouchArchitectureRulesCanFailTest` checks rules 1 to 7 against test-only fixture classes in the real layer packages (and one in
+   `VASSAL.touchfixture`, outside `VASSAL.touch`) and expects each to fail, and to pass on a clean fixture. A failure caused by a rule
+   checking no classes does not count. This also proves the package names in the rules, including the platform rules that still check
+   nothing in the main code. Rule 8 has no fixture until JNA is on the classpath.
+2. Rule 2 also bans `java.lang.reflect..` and calls to `Class.forName` and `ClassLoader.loadClass` in gesture, so the layer rule cannot
+   be bypassed by reflection. DESIGN.md §2 rule 2 says so.
+3. Deadlines are compared by subtraction, as `System.nanoTime()` requires, so a clock near `Long.MAX_VALUE` works. `GestureConfig`
+   rejects durations above `MAX_DURATION_MILLIS` (one hour), which keeps every deadline far from overflowing. Phase 6 preferences
+   choose their own, narrower range.
+4. An UP removes its finger in a `finally`, so a handler that throws cannot leave the finger recorded as down.
+**Why:** found in review. Coordinates near `Double.MAX_VALUE` can still make a centroid or delta infinite; real screens are far from
+that, so it is left alone.
 
 ## 2026-12-30: Agent roles became session modes; a Reviewer agent is added (Phase 3)
 

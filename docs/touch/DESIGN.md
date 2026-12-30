@@ -33,7 +33,7 @@ That line is the only file outside the new adapter package that a new OS touches
 **Enforcement:** `T/touch/TouchArchitectureTest.java` (vassal-app, ArchUnit with JUnit 5, test scope). One rule per line:
 
 1. `api` depends on nothing outside `java.lang`, `java.util`, `java.util.function`.
-2. `gesture` depends only on `api` and `java.base`. It uses no `java.awt..`, no `javax.swing..`, no `VASSAL..` outside `VASSAL.touch.api`, no `com.sun.jna..`, `sun..` or `jdk.internal..`.
+2. `gesture` depends only on `api` and `java.base`. It uses no `java.awt..`, no `javax.swing..`, no `VASSAL..` outside `VASSAL.touch.api`, no `com.sun.jna..`, `sun..` or `jdk.internal..`, and no reflection (`java.lang.reflect..`, `Class.forName`, `ClassLoader.loadClass`) to get around this.
 3. `platform..` uses no `VASSAL..` outside `VASSAL.touch.api` and `VASSAL.touch.platform..`.
 4. `platform..` does not depend on `gesture`, `Gesture` or `GestureHandler`. A platform adapter cannot see gesture types, so it cannot contain gesture logic.
 5. `platform.<os>` packages do not depend on each other. Each may use `platform.awt`.

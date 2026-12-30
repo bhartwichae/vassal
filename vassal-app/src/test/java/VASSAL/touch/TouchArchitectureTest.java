@@ -57,13 +57,18 @@ public class TouchArchitectureTest {
     .because("api depends on nothing outside java.lang, java.util, java.util.function, " + SEE + "1");
 
   @ArchTest
-  static final ArchRule RULE_2_GESTURE_USES_ONLY_API_AND_JAVA_BASE = classes().that().resideInAPackage(GESTURE)
-    .should().onlyDependOnClassesThat(
-      resideInAnyPackage(API, GESTURE, "java.io..", "java.lang..", "java.math..", "java.net..", "java.nio..",
-        "java.security..", "java.text..", "java.time..", "java.util..")
-        .and(resideOutsideOfPackages("java.util.logging..", "java.util.prefs..")))
+  static final ArchRule RULE_2_GESTURE_USES_ONLY_API_AND_JAVA_BASE = CompositeArchRule
+    .of(classes().that().resideInAPackage(GESTURE)
+      .should().onlyDependOnClassesThat(
+        resideInAnyPackage(API, GESTURE, "java.io..", "java.lang..", "java.math..", "java.net..", "java.nio..",
+          "java.security..", "java.text..", "java.time..", "java.util..")
+          .and(resideOutsideOfPackages("java.lang.reflect..", "java.util.logging..", "java.util.prefs.."))))
+    .and(noClasses().that().resideInAPackage(GESTURE)
+      .should().callMethod(Class.class, "forName", String.class)
+      .orShould().callMethod(Class.class, "forName", String.class, boolean.class, ClassLoader.class)
+      .orShould().callMethod(ClassLoader.class, "loadClass", String.class))
     .because("gesture depends only on api and java.base: no java.awt, javax.swing, other VASSAL code, JNA, "
-      + "sun or jdk.internal, " + SEE + "2");
+      + "sun or jdk.internal, and no reflection or loading classes by name to get around this, " + SEE + "2");
 
   @ArchTest
   static final ArchRule RULE_3_PLATFORM_USES_NO_VASSAL_INTERNALS = noClasses().that().resideInAPackage(PLATFORM)
