@@ -100,45 +100,50 @@ public final class GestureRecognizer {
   public void onEvent(TouchEvent e) {
     Objects.requireNonNull(e, "e");
     final long t = e.timeNanos();
-    fireDue(t);
-
-    if (e.type() == TouchEvent.Type.CANCEL) {
-      cancelActive(t);
-      clear();
-      return;
-    }
-
-    final TouchPoint p = findChanged(e);
-    switch (e.type()) {
-    case DOWN:
-      if (!active.containsKey(p.id())) {
-        active.put(p.id(), p);
-        handleDown(p, t);
+    try {
+      fireDue(t);
+      if (e.type() == TouchEvent.Type.CANCEL) {
+        cancelActive(t);
+        return;
       }
-      break;
-    case MOVE:
-      if (active.containsKey(p.id())) {
-        active.put(p.id(), p);
-        handleMove(p, t);
-      }
-      break;
-    case UP:
-      if (active.containsKey(p.id())) {
-        active.put(p.id(), p);
-        try {
+      final TouchPoint p = findChanged(e);
+      switch (e.type()) {
+      case DOWN:
+        if (!active.containsKey(p.id())) {
+          active.put(p.id(), p);
+          handleDown(p, t);
+        }
+        break;
+      case MOVE:
+        if (active.containsKey(p.id())) {
+          active.put(p.id(), p);
+          handleMove(p, t);
+        }
+        break;
+      case UP:
+        if (active.containsKey(p.id())) {
+          active.put(p.id(), p);
           handleUp(p, t);
         }
-        finally {
-          // runs even if the handler throws, so the finger is never left recorded as down
-          active.remove(p.id());
-          if (state == State.CANCELLED && active.isEmpty()) {
-            state = State.IDLE;
-          }
-        }
+        break;
+      default:
+        break;
       }
-      break;
-    default:
-      break;
+    }
+    finally {
+      // Runs even if the handler throws, so a lifted or cancelled finger is never left recorded as down
+      // and the state always matches the fingers that are down.
+      if (e.type() == TouchEvent.Type.CANCEL) {
+        // CANCEL ends every touch and goes to Idle from every state, TapPending included
+        clear();
+      }
+      else if (e.type() == TouchEvent.Type.UP) {
+        active.remove(e.changedId());
+      }
+      if (active.isEmpty() && state != State.IDLE && state != State.TAP_PENDING) {
+        // with no finger down only Idle and TapPending make sense; this also ends Cancelled at the last UP
+        clear();
+      }
     }
   }
 

@@ -27,11 +27,17 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.CompositeArchRule;
 
 import static com.tngtech.archunit.base.DescribedPredicate.alwaysTrue;
+import static com.tngtech.archunit.core.domain.JavaCall.Predicates.target;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.belongToAnyOf;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackage;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackages;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.type;
+import static com.tngtech.archunit.core.domain.properties.HasName.Predicates.name;
+import static com.tngtech.archunit.core.domain.properties.HasName.Predicates.nameMatching;
+import static com.tngtech.archunit.core.domain.properties.HasOwner.Predicates.With.owner;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
@@ -62,11 +68,11 @@ public class TouchArchitectureTest {
       .should().onlyDependOnClassesThat(
         resideInAnyPackage(API, GESTURE, "java.io..", "java.lang..", "java.math..", "java.net..", "java.nio..",
           "java.security..", "java.text..", "java.time..", "java.util..")
-          .and(resideOutsideOfPackages("java.lang.reflect..", "java.util.logging..", "java.util.prefs.."))))
+          .and(resideOutsideOfPackages("java.lang.invoke..", "java.lang.reflect..", "java.util.logging..",
+            "java.util.prefs.."))))
     .and(noClasses().that().resideInAPackage(GESTURE)
-      .should().callMethod(Class.class, "forName", String.class)
-      .orShould().callMethod(Class.class, "forName", String.class, boolean.class, ClassLoader.class)
-      .orShould().callMethod(ClassLoader.class, "loadClass", String.class))
+      .should().callMethodWhere(target(owner(type(Class.class))).and(target(nameMatching("forName|newInstance"))))
+      .orShould().callMethodWhere(target(owner(assignableTo(ClassLoader.class))).and(target(name("loadClass")))))
     .because("gesture depends only on api and java.base: no java.awt, javax.swing, other VASSAL code, JNA, "
       + "sun or jdk.internal, and no reflection or loading classes by name to get around this, " + SEE + "2");
 

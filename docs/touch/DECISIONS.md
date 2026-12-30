@@ -208,12 +208,15 @@ same result as if the source had sent that MOVE.
    `VASSAL.touchfixture`, outside `VASSAL.touch`) and expects each to fail, and to pass on a clean fixture. A failure caused by a rule
    checking no classes does not count. This also proves the package names in the rules, including the platform rules that still check
    nothing in the main code. Rule 8 has no fixture until JNA is on the classpath.
-2. Rule 2 also bans `java.lang.reflect..` and calls to `Class.forName` and `ClassLoader.loadClass` in gesture, so the layer rule cannot
-   be bypassed by reflection. DESIGN.md §2 rule 2 says so.
+2. Rule 2 also bans `java.lang.reflect..`, `java.lang.invoke..`, and calls to `Class.forName` (every overload), `Class.newInstance`
+   and `loadClass` on any `ClassLoader` subtype in gesture, so the layer rule cannot be bypassed by reflection. DESIGN.md §2 rule 2
+   says so.
 3. Deadlines are compared by subtraction, as `System.nanoTime()` requires, so a clock near `Long.MAX_VALUE` works. `GestureConfig`
    rejects durations above `MAX_DURATION_MILLIS` (one hour), which keeps every deadline far from overflowing. Phase 6 preferences
    choose their own, narrower range.
-4. An UP removes its finger in a `finally`, so a handler that throws cannot leave the finger recorded as down.
+4. `onEvent` runs in a `try/finally`, deadline handling included. The `finally` removes an UP's finger, clears everything on CANCEL,
+   and returns to Idle when no finger is down and the state is neither Idle nor TapPending. So a handler that throws, on any gesture
+   and from any path, cannot leave a finger recorded as down or a gesture open with no finger (found in the second review).
 **Why:** found in review. Coordinates near `Double.MAX_VALUE` can still make a centroid or delta infinite; real screens are far from
 that, so it is left alone.
 

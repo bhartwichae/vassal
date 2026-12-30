@@ -67,6 +67,10 @@ public class TouchArchitectureRulesCanFailTest {
     assertFails(rule, GestureFixtures.UsesAwt.class);
     assertFails(rule, GestureFixtures.UsesReflection.class);
     assertFails(rule, GestureFixtures.LoadsClassByName.class);
+    assertFails(rule, GestureFixtures.LoadsClassByNameInAModule.class);
+    assertFails(rule, GestureFixtures.CreatesByReflection.class);
+    assertFails(rule, GestureFixtures.LoadsClassThroughASubclass.class);
+    assertFails(rule, GestureFixtures.UsesMethodHandles.class);
     assertFails(rule, GestureFixtures.UsesVassal.class);
     assertPasses(rule, GestureFixtures.Clean.class);
   }

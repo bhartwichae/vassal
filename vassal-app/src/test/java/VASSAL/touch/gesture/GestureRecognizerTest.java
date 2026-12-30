@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalLong;
 import java.util.Random;
+import java.util.function.Predicate;
 
 import VASSAL.touch.api.FakeTouchSource;
 import VASSAL.touch.api.FakeTouchSource.Script;
@@ -452,19 +453,53 @@ public class GestureRecognizerTest {
     assertEquals(List.of(new Gesture.LongPress(Phase.BEGIN, 10, 10, t0 + 600 * MS, false)), out);
   }
 
-  @Test
-  public void aThrowingHandlerLeavesNoFingerDown() {
+  /** Makes the handler throw on the first gesture that matches, and record every other gesture. */
+  private void throwOnFirst(Predicate<Gesture> when) {
     final boolean[] thrown = {false};
     r = new GestureRecognizer(GestureConfig.defaults(), g -> {
-      if (!thrown[0]) {
+      if (!thrown[0] && when.test(g)) {
         thrown[0] = true;
         throw new IllegalStateException("handler failed");
       }
       out.add(g);
     });
+  }
+
+  /** After the handler threw, the same id must be a new finger, not a duplicate DOWN, and nothing may throw. */
+  private void assertATapWorksAt(long ms) {
+    out.clear();
+    play(script().down(1, 200, 200).at(ms).up(1).at(ms + 80));
+    assertEquals(List.of(tap(200, 200, ms + 80)), out);
+  }
+
+  @Test
+  public void aHandlerThrowingOnTapLeavesNoFingerDown() {
+    throwOnFirst(g -> g instanceof Gesture.Tap);
     assertThrows(IllegalStateException.class, () -> play(script().down(1, 10, 10).at(0).up(1).at(80)));
-    play(script().down(1, 200, 200).at(1000).up(1).at(1080));
-    assertEquals(List.of(tap(200, 200, 1080)), out, "the same id is a new finger, not a duplicate DOWN");
+    assertATapWorksAt(1000);
+  }
+
+  @Test
+  public void aHandlerThrowingOnDragBeginFromAnUpLeavesNoGestureOpen() {
+    throwOnFirst(g -> g instanceof Gesture.Drag && ((Gesture.Drag) g).phase() == Phase.BEGIN);
+    assertThrows(IllegalStateException.class, () -> play(script().down(1, 10, 10).at(0).up(1, 80, 10).at(50)));
+    assertEquals(OptionalLong.empty(), r.nextDeadline());
+    assertATapWorksAt(1000);
+  }
+
+  @Test
+  public void aHandlerThrowingOnALateLongPressDuringAnUpLeavesNoFingerDown() {
+    throwOnFirst(g -> g instanceof Gesture.LongPress);
+    assertThrows(IllegalStateException.class, () -> play(script().down(1, 10, 10).at(0).up(1).at(700)));
+    assertATapWorksAt(1000);
+  }
+
+  @Test
+  public void aHandlerThrowingOnCancelStillGoesToIdle() {
+    throwOnFirst(g -> g instanceof Gesture.Drag && ((Gesture.Drag) g).phase() == Phase.CANCEL);
+    assertThrows(IllegalStateException.class,
+      () -> play(script().down(1, 10, 10).at(0).move(1, 50, 10).at(20).cancel().at(30)));
+    assertATapWorksAt(1000);
   }
 
   // --- An UP away from the last MOVE (a source that coalesces moves) ---

@@ -18,7 +18,9 @@
 package VASSAL.touch.gesture.archfixture;
 
 import java.awt.Point;
+import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Method;
+import java.net.URLClassLoader;
 
 import VASSAL.Info;
 import VASSAL.touch.api.TouchPoint;
@@ -48,6 +50,33 @@ public final class GestureFixtures {
     public Class<?> load() throws ClassNotFoundException {
       return Class.forName("java.awt.Point");
     }
+  }
+
+  /** Breaks rule 2: gesture loads a class by name through a module. */
+  public static final class LoadsClassByNameInAModule {
+    public Class<?> load() {
+      return Class.forName(getClass().getModule(), "java.awt.Point");
+    }
+  }
+
+  /** Breaks rule 2: gesture creates an object of a class it only has at run time. */
+  public static final class CreatesByReflection {
+    @SuppressWarnings("deprecation")
+    public Object create(Class<?> type) throws ReflectiveOperationException {
+      return type.newInstance();
+    }
+  }
+
+  /** Breaks rule 2: gesture loads a class through a ClassLoader subclass. */
+  public static final class LoadsClassThroughASubclass {
+    public Class<?> load(URLClassLoader loader) throws ClassNotFoundException {
+      return loader.loadClass("java.awt.Point");
+    }
+  }
+
+  /** Breaks rule 2: gesture uses method handles. */
+  public static final class UsesMethodHandles {
+    public MethodHandles.Lookup lookup;
   }
 
   /** Breaks rules 2 and 6: gesture uses VASSAL code outside VASSAL.touch. */
