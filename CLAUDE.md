@@ -81,6 +81,12 @@ Verified from pom.xml, Makefile, and developers-guide/developers-guide.adoc
 - Anything needing real touch hardware: stop, write what to test and what
   logs to capture, and hand back to the human. Do not guess hardware behavior.
 - Unsure about a VASSAL internal? Say so and cite file:line. Do not invent APIs.
+- Before committing a fix or a rule, self-check (reviews kept finding these):
+  1. Fix the class, not the instance: grep every similar site and name them in the commit message.
+  2. For each enforcement rule, list the ways around it; every ban gets a fixture that proves it can fail.
+  3. Every guarantee in DESIGN.md or DECISIONS.md states its preconditions (for example "if the handler does not throw").
+  4. Use high effort (`/effort high`) for rules and state machines; routine edits do not need it.
+- Review loop: merge when a review has no blocker or should-fix; nits go to a follow-up list, not another round.
 
 ## Known risk areas
 - Swing is mouse-event based; OSes may already synthesize mouse events from
