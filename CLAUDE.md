@@ -83,10 +83,15 @@ Verified from pom.xml, Makefile, and developers-guide/developers-guide.adoc
 - Unsure about a VASSAL internal? Say so and cite file:line. Do not invent APIs.
 - Before committing a fix or a rule, self-check (reviews kept finding these):
   1. Fix the class, not the instance: grep every similar site and name them in the commit message.
-  2. For each enforcement rule, list the ways around it; every ban gets a fixture that proves it can fail.
+  2. For each enforcement rule, list the ways an honest contributor might break it by accident or convenience (the threat
+     model in DESIGN.md §2; deliberate bypasses are for code review). Every ban gets a fixture that proves it can fail.
+     Known routes left open go in the accepted-residuals list in DECISIONS.md.
   3. Every guarantee in DESIGN.md or DECISIONS.md states its preconditions (for example "if the handler does not throw").
   4. Use high effort (`/effort high`) for rules and state machines; routine edits do not need it.
 - Review loop: merge when a review has no blocker or should-fix; nits go to a follow-up list, not another round.
+  Severities: **blocker** breaks the build, a test or a hard rule; **should-fix** is a real bug, a rule an honest contributor
+  could break by accident, or a false claim in DESIGN.md or DECISIONS.md; **nit** is everything else, including routes already
+  on the accepted-residuals list or reachable only by a deliberate bypass.
 
 ## Known risk areas
 - Swing is mouse-event based; OSes may already synthesize mouse events from

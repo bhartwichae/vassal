@@ -28,8 +28,9 @@ range, or a worktree path. If none is named, review the current branch against `
    derived from the implementation rather than from the spec.
 3. **Layer rules.** Each rule as DESIGN.md §2 states it (do not rely on a summary here). ArchUnit
    (`TouchArchitectureTest`) enforces them: report anything it cannot see (reflection, string class names,
-   service files), and for each rule list the ways around it (other classes in allowed packages, subtypes,
-   indirect access through allowed types). Every ban needs a fixture in `TouchArchitectureRulesCanFailTest`
+   service files). For each rule, list the ways an honest contributor might break it by accident or
+   convenience (the threat model in DESIGN.md §2). A route on the DECISIONS.md accepted-residuals list, or one
+   only a deliberate bypass would use, is a nit. Every ban needs a fixture in `TouchArchitectureRulesCanFailTest`
    that fails only because of that ban.
 4. **Conventions.** LGPL header, no tabs, Javadoc on every public api type and method, no contractions in
    user-facing text, touch opt-in and no behaviour change for mouse-only users, no new dependency without a
@@ -48,7 +49,7 @@ range, or a worktree path. If none is named, review the current branch against `
 - A spec that is itself wrong or silent is a finding for the human, not something to fix in the review.
 
 ## Report (at most 30 lines)
-Findings ranked most severe first, each as: severity (blocker / should-fix / nit), kind (bug / spec gap /
+Findings ranked most severe first, each as: severity (blocker / should-fix / nit, as CLAUDE.md Workflow defines them), kind (bug / spec gap /
 test gap / process), `file:line`, one sentence on the defect, one sentence on the failure scenario, and the
 document reference. Then one line: "no findings" for any check above that found nothing. End with a merge
 recommendation in one sentence under the CLAUDE.md stopping rule: merge when no blocker or should-fix is left.
