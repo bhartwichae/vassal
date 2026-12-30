@@ -13,3 +13,10 @@ is done.
 - [ ] `endMulti` reordering in cf891cf0f: no test can tell the old order from the new (a stale `kind` is only read in
       MULTI, and `enterMulti` resets it). The commit is already made; when this branch goes into a PR, say in the
       description that this change is for consistency and fixes no bug a user could see.
+
+## Replay test of the Phase 1 captures (2026-12-30, after Phase 3)
+
+- [ ] A quick two- or three-finger tap can become a small `Pinch` (xorg150 step 7: scale 1.05 after 40 ms). Decide in
+      Phase 4 or 6 whether integration ignores a pinch whose scale stays close to 1.0, or whether `pinchMinSpanChangePx`
+      should grow. When it changes, `GestureReplayTest.step7ThreeFingerTapGivesNoSingleFingerGesture` must be updated.
+- [ ] When the Linux Tier 2 (XI2) source exists, run it against the same takes on hardware and compare with the replay.

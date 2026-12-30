@@ -304,3 +304,28 @@ Phase 3 one session wrote both the recognizer and its tests, and nothing reviewe
 ArchUnit checks the layer rules but not behaviour. A Reviewer subagent and separate test sessions restore that
 independence at the cost of one extra session per phase.
 **Open:** whether the Reviewer finds enough to be worth its cost; check after its first runs on Phase 3 and Phase 4.
+
+## 2026-12-30: Replay test of the Phase 1 captures (Phase 3)
+
+**Phase:** 3 (Gesture recognizer), added after Phase 3 and before Phase 4; not in the DESIGN.md §10 plan
+**Depends on:** 2026-12-12 Linux touch input (Phase 1); 2026-12-29 Clock-free recognizer and its default thresholds (Phase 2)
+**Decision:** `T/touch/gesture/GestureReplayTest` replays real finger data through `GestureRecognizer` with the default
+thresholds. Its fixtures (`vassal-app/src/test/resources/VASSAL/touch/replay/<config>-g<step>.csv`, 28 files, about 350 KB)
+come from the Phase 1 `xinput test-xi2 --root` captures of the four XToolkit sessions (wayland100, wayland150, xorg-100,
+xorg150; the WLToolkit runs had no XI2 touches), converted by `docs/touch/tools/xi2_to_replay.py`. Each line is one XI2
+TouchBegin, TouchUpdate or TouchEnd: X server time in ms, touch id, root x and y, and the `emulating` flag as
+`pointerEmulated`. The test builds each `TouchEvent` with every finger that is down, as a Tier 2 source would. Each step gets
+the gesture PROTOCOL.md asked for: steps 1 to 4 an exact sequence, step 5 a pan to the right and no pinch, step 6 one pinch
+that goes below 0.5 and then above 1.0, step 7 no single-finger gesture.
+**Result (2026-12-30):** all 28 pass. The recognizer finds the intended gesture in every take, with defaults chosen in
+Phase 2 without these numbers. Two takes show behaviour that integration must handle:
+1. xorg150 step 7 (three-finger tap): only two fingers registered, one slid 32 px in 40 ms, and the recognizer emits a
+   `Pinch` that ends at scale 1.05. The test pins this as known; see FOLLOWUPS.md.
+2. wayland100 step 5: a finger landed about 110 ms before the second and slid past the slop, so `Drag(BEGIN)` and then
+   `Drag(CANCEL)` came before the `Pan`. That is the designed behaviour (§4, second DOWN), and integration must undo or
+   ignore a cancelled drag.
+**Preconditions:** XI2 root coordinates equal AWT logical pixels at scale 1.0 (Phase 1 finding 3). On xorg150 the X
+pixels are smaller on the glass (2560x1600 framebuffer for a 1920x1200 panel), so the same px thresholds are about 0.75x as
+long physically there; the takes still pass. One laptop, one person, one take per step: this is not a threshold study.
+**Why:** before Phase 4 builds on the recognizer, it had only seen scripted events. The captures already existed, so this
+costs no hardware session and runs on CI.

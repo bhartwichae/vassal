@@ -1,0 +1,10 @@
+# Phase 1 XI2 capture xinput-wayland100-g7-20261212-174616.txt (touch-spike), config wayland100, step 7: three-finger tap
+# Made by docs/touch/tools/xi2_to_replay.py. Columns: time_ms,type,id,x,y,emulating
+8739679,DOWN,20,1220.98,2051.97,1
+8739681,DOWN,21,1178.98,2136.97,0
+8739693,DOWN,22,1271.98,2014.97,0
+8739707,MOVE,22,1277.98,2009.97,0
+8739713,MOVE,22,1283.98,2005.97,0
+8739732,UP,22,1283.98,2005.97,0
+8739732,UP,21,1178.98,2136.97,0
+8739732,UP,20,1220.98,2051.97,1

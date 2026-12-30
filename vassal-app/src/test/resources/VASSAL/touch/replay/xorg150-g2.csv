@@ -1,0 +1,6 @@
+# Phase 1 XI2 capture xinput-xorg150-g2-20261212-180601.txt (touch-spike), config xorg150, step 2: single-finger double-tap on the centre crosshair
+# Made by docs/touch/tools/xi2_to_replay.py. Columns: time_ms,type,id,x,y,emulating
+9925707,DOWN,7,1560.42,3740.73,1
+9925811,UP,7,1560.42,3740.73,1
+9925915,DOWN,8,1563.81,3749.21,1
+9925988,UP,8,1563.81,3749.21,1

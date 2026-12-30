@@ -1,0 +1,13 @@
+# Phase 1 XI2 capture xinput-wayland100-g2-20261212-174411.txt (touch-spike), config wayland100, step 2: single-finger double-tap on the centre crosshair
+# Made by docs/touch/tools/xi2_to_replay.py. Columns: time_ms,type,id,x,y,emulating
+8614246,DOWN,4,1251.98,2059.97,1
+8614360,MOVE,4,1246.98,2057.97,1
+8614365,MOVE,4,1245.98,2056.97,1
+8614371,UP,4,1245.98,2056.97,1
+8614471,DOWN,5,1240.98,2054.97,1
+8614558,MOVE,5,1244.98,2048.97,1
+8614564,MOVE,5,1245.98,2047.97,1
+8614569,MOVE,5,1246.98,2045.97,1
+8614575,MOVE,5,1247.98,2044.97,1
+8614581,MOVE,5,1247.98,2043.97,1
+8614587,UP,5,1247.98,2043.97,1
