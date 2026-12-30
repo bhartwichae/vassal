@@ -21,27 +21,42 @@ import VASSAL.build.GameModule;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import javax.swing.SwingUtilities;
 
 /**
- * Makes a test's mock {@link GameModule} visible on the Swing event thread.
+ * Makes a test's mock {@link GameModule} visible on the Swing event thread,
+ * and keeps queued Swing work out of the test body.
  *
  * <p>{@code Mockito.mockStatic(GameModule.class)} applies only on the thread
  * that created it. Resizing a map view or its viewport queues component
  * events; on the event thread the viewport change listener calls
  * {@code Map.updateCenter}, which reads {@code GameModule.getGameModule()}
- * (Map.java:3298, 3900) and, without this helper, gets null and throws. This
- * helper puts the mock into the private singleton field for the length of a
- * test and drains the event queue, so no queued listener runs during a test
- * body or after the mock is gone.</p>
+ * (Map.java:3298, 3900) and, without this helper, gets null and throws. Queued
+ * layout passes can also change the viewport geometry while a test runs, which
+ * made a ZoomerTest assertion flaky.</p>
+ *
+ * <p>So {@link #install} puts the mock into the private singleton field,
+ * {@link #drainAndHold} runs the events already queued and then parks the
+ * event thread until {@link #uninstall}, which releases it, runs what queued
+ * up meanwhile, and restores the field. The park ends by itself after
+ * {@link #HOLD_SECONDS}, so a test that needs the event thread is slowed down,
+ * not hung.</p>
  *
  * <p>Use: {@link #install} in {@code @BeforeEach} before building the map,
- * {@link #drain} at the end of {@code @BeforeEach}, and {@link #uninstall} in
- * {@code @AfterEach} before closing the static mocks.</p>
+ * {@link #drainAndHold} at the end of {@code @BeforeEach}, and
+ * {@link #uninstall} first in {@code @AfterEach}, with the static mocks closed
+ * in a {@code finally}.</p>
  */
 public final class EdtGameModule {
 
+  /** Longest time the event thread stays parked. */
+  public static final int HOLD_SECONDS = 10;
+
   private static GameModule saved;
+  private static boolean installed;
+  private static CountDownLatch release;
 
   private EdtGameModule() {
   }
@@ -61,6 +76,7 @@ public final class EdtGameModule {
       final Field f = field();
       saved = (GameModule) f.get(null);
       f.set(null, gm);
+      installed = true;
     }
     catch (ReflectiveOperationException e) {
       throw new IllegalStateException(e);
@@ -81,15 +97,59 @@ public final class EdtGameModule {
     }
   }
 
-  /** Drains the event queue, then restores the old singleton value. */
-  public static void uninstall() {
+  /**
+   * Runs the events already queued, then parks the event thread until
+   * {@link #uninstall} or {@link #HOLD_SECONDS}, whichever comes first.
+   */
+  public static void drainAndHold() {
     drain();
+    final CountDownLatch parked = new CountDownLatch(1);
+    final CountDownLatch latch = new CountDownLatch(1);
+    release = latch;
+    SwingUtilities.invokeLater(() -> {
+      parked.countDown();
+      try {
+        latch.await(HOLD_SECONDS, TimeUnit.SECONDS);
+      }
+      catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+    });
     try {
-      field().set(null, saved);
-      saved = null;
+      parked.await(HOLD_SECONDS, TimeUnit.SECONDS);
     }
-    catch (ReflectiveOperationException e) {
+    catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
       throw new IllegalStateException(e);
+    }
+  }
+
+  /**
+   * Releases the event thread, runs what queued up during the test, then
+   * restores the old singleton value. Does nothing to the field if
+   * {@link #install} did not run.
+   */
+  public static void uninstall() {
+    if (release != null) {
+      release.countDown();
+      release = null;
+    }
+    try {
+      drain();
+    }
+    finally {
+      if (installed) {
+        try {
+          field().set(null, saved);
+        }
+        catch (ReflectiveOperationException e) {
+          throw new IllegalStateException(e);
+        }
+        finally {
+          saved = null;
+          installed = false;
+        }
+      }
     }
   }
 }
