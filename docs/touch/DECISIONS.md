@@ -355,3 +355,58 @@ signatures are fixed before it runs. Instructions keep it from reading method bo
 (accepted residual).
 **Open:** which model the test writer needs (it inherits the session model; the reviewer's cost is an open question
 too, journal 2026-12-30). Check after its first run in Phase 4b.
+
+## 2026-12-30: Test-writer calibration on the Phase 3 recognizer (Phase 4)
+
+**Phase:** 4 (VASSAL integration), before Phase 4b
+**Depends on:** 2026-12-30 Architect, Implementer and Test writer from Phase 4 (Phase 4)
+**Decision:** the `test-writer` agent, on Sonnet, wrote `GestureRecognizerSpecTest` (85 tests) for the finished
+`GestureRecognizer` from DESIGN.md §3 and §4 and the Phase 3 recognizer entries, reading only the public declarations.
+It took 63,130 tokens, 8 tool calls and 233 s. One test failed. Reconciled against `GestureRecognizerTest`:
+- A (fails on the code): 0. No bug found.
+- B (duplicates an existing test): 61, dropped.
+- C (new coverage): 21, moved into `GestureRecognizerTest` with their citations: slop and deadline boundaries on the
+  event path, repeated `onTick`, a late MOVE beyond the slop, the pan and pinch ratio winner, the 1 px span floor,
+  `pointerEmulated` on a second tap, on a long press and on a pinch, wrap-safe double-tap intervals and late events,
+  `GestureConfig` validation, and two handler-throws paths.
+- D (agent error): 3, dropped. All three fed invalid input: a DOWN again for a finger already down, with the time back
+  at 0. Cause: each `FakeTouchSource.Script.play` starts with no finger down (FakeTouchSource.java:299-334). In the
+  failing test, a centroid move of exactly 20 px then started the Pan one MOVE early (spec gap 1).
+- E (existing tests that pin behaviour the spec does not state): 8 gaps, below.
+Spec gaps. The code decided each one. None changes behaviour; each needs a line in DESIGN.md §4 or none:
+1. Pan and Pinch start at exactly the threshold (`>=`, GestureRecognizer.java:352), but the slop needs strictly more
+   (`>`, :442). §4 says "first threshold passed"; the Phase 2 entry says "start at 20 px". Tests:
+   `panStartsAtExactlyTheThreshold`, `pinchStartsAtExactlyTheThreshold`, `downMoveWithinSlopDoesNothing`.
+2. Gesture field values: `timeNanos` is the event's time (:243, :299). Drag start is the down point (:243). LongPress,
+   and every CANCEL or END, carries the finger's current position (:196, :304, :411, :414); only Tap and DoubleTap are
+   stated (the DOWN point). Nearly every row test pins this.
+3. In LongPressed, a MOVE within the slop emits nothing (:253-261).
+4. In Multi, the END carries the UP's own position (the jump to it), because an UP first updates the point
+   (:123-126, :386-403). Tests: `multiPanUpWithItsOwnPositionEndsWithTheJumpToIt`, `multiPinchUpWithItsOwnPosition...`.
+5. A Multi UP before Pan or Pinch is decided emits nothing and goes to Cancelled (:306-311, :398-400).
+6. After a handler throws on Pan BEGIN or UPDATE, the next delta is measured from the event that threw (:362-374).
+   Tests: `aHandlerThrowingOnPanBegin...`, `...OnPanUpdate...`. The handler-throws entry does not promise this.
+7. The 1 px span floor applies to the scale only (:446). The pinch threshold uses the raw spans (:351). Item 5 of the
+   details entry says only "spans below 1 px count as 1 px".
+8. Rules stated only in code or Javadoc: the api record validation (TouchPoint id and coordinates, Pinch scale > 0,
+   Availability), `GestureConfig` finite and positive values (GestureConfig.java:42), `onTick` "early or more than once
+   does no harm" (GestureRecognizer.java:151), and `FakeTouchSource.stop` sending CANCEL once even if the sink throws.
+The agent also reported two gaps that the spec does decide. The tie goes to Pan (details item 2). The long press is
+disarmed in Multi, because the table has no deadline row for Multi.
+**Questions for the human:** gaps 1, 4, 6 and 7: should DESIGN.md §4 state the code's choice, or should the choice
+change? Gaps 2, 3, 5 and 8 follow from the code's structure; say if you want them written into §4 too.
+**Coverage** (IntelliJ, `GestureRecognizer` branches): `GestureRecognizerTest` before 101/110 (91.8%), after 102/110
+(92.7%); the new branch is the DoubleTap `emulated` short-circuit (:285). The remaining branches are guards the spec
+makes unreachable: switch paths with no case (:110, :348), the changed point missing from an event (:176, ruled out by
+`TouchEvent`), a deadline in another state (:198), and a second finger's MOVE or UP in a one-finger state (:237, :248,
+:254, :276; the §4 row "second DOWN" always goes to Multi).
+**Steering** (`.claude/agents/test-writer.md`): input streams must be valid (times never go down across scripts, no
+repeated DOWN, how a harness carries state between calls). Inputs stay off threshold boundaries the spec leaves open.
+Citations name the real source, and a rule found only in Javadoc is a spec gap. Javadoc is read with grep, not a ranged
+Read (the agent saw one line of a method body that way). A failing test is reported, not weakened. In a new worktree
+the build needs `-am`.
+**Verdict on the Open line:** Sonnet is enough for the test writer in Phase 4b, with the main session reconciling its
+tests as planned. It made no false bug claim, diagnosed its own failing test correctly, found 21 cases four reviews had
+not added, and reported real gaps. Its errors were harness use and citation labels, which the steering now covers.
+**Preconditions:** one run on a pure state machine with a full spec. Phase 4b tests VASSAL integration with mocks,
+where the api surface is larger. Check the first 4b run with the same buckets before relying on it.
