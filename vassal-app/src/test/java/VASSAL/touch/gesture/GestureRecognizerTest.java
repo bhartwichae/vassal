@@ -723,7 +723,9 @@ public class GestureRecognizerTest {
     assertEquals(List.of(drag(Phase.BEGIN, 10, 10, 30.01, 10, 50)), out);
   }
 
-  /** DECISIONS.md 2026-12-30 "An UP beyond the slop is handled as a MOVE first": an UP exactly at the slop is within it. */
+  /**
+   * DECISIONS.md 2026-12-30 "An UP beyond the slop is handled as a MOVE first": an UP exactly at the slop is within it.
+   */
   @Test
   public void upExactlyAtSlopIsTap() {
     play(script().down(1, 10, 10).at(0).up(1, 30, 10).at(80));
@@ -744,7 +746,10 @@ public class GestureRecognizerTest {
     assertEquals(List.of(longPress(Phase.BEGIN, 10, 10, 600)), out);
   }
 
-  /** DECISIONS.md 2026-12-30 "Gesture recognizer details" items 1 and 5: an event just before the deadline does not fire it. */
+  /**
+   * DECISIONS.md 2026-12-30 "Gesture recognizer details" items 1 and 5: an event just before the deadline does not fire
+   * it.
+   */
   @Test
   public void eventJustBeforeDeadlineDoesNotFireLongPress() {
     play(script().down(1, 10, 10).at(0).move(1, 12, 10).at(599));
@@ -752,28 +757,40 @@ public class GestureRecognizerTest {
     assertEquals(deadline(600), r.nextDeadline());
   }
 
-  /** DECISIONS.md 2026-12-30 "Gesture recognizer details" item 1 and DESIGN.md §4 row LongPressed / MOVE beyond slop: a late MOVE. */
+  /**
+   * DECISIONS.md 2026-12-30 "Gesture recognizer details" item 1 and DESIGN.md §4 row LongPressed / MOVE beyond slop: a
+   * late MOVE.
+   */
   @Test
   public void lateMoveBeyondSlopGivesLongPressBeginThenCancel() {
     play(script().down(1, 10, 10).at(0).move(1, 100, 10).at(1000));
     assertEquals(List.of(longPress(Phase.BEGIN, 10, 10, 600), longPress(Phase.CANCEL, 100, 10, 1000)), out);
   }
 
-  /** DECISIONS.md 2026-12-30 "Gesture recognizer details" item 2: both thresholds pass, the larger ratio (pinch, 3 to 1.5) wins. */
+  /**
+   * DECISIONS.md 2026-12-30 "Gesture recognizer details" item 2: both thresholds pass, the larger ratio (pinch, 3 to
+   * 1.5) wins.
+   */
   @Test
   public void bothThresholdsPassLargerPinchRatioWins() {
     play(script().down(1, 100, 100).at(0).down(2, 200, 100).at(10).move(2, 260, 100).at(20));
     assertEquals(List.of(pinch(Phase.BEGIN, 1.0, 180, 100, 20)), out);
   }
 
-  /** DECISIONS.md 2026-12-30 "Gesture recognizer details" item 2: both thresholds pass, the larger ratio (pan, 2.5 to 2.07) wins. */
+  /**
+   * DECISIONS.md 2026-12-30 "Gesture recognizer details" item 2: both thresholds pass, the larger ratio (pan, 2.5 to
+   * 2.07) wins.
+   */
   @Test
   public void bothThresholdsPassLargerPanRatioWins() {
     play(script().down(1, 100, 100).at(0).down(2, 200, 100).at(10).move(2, 200, 200).at(20));
     assertEquals(List.of(pan(Phase.BEGIN, 0, 50, 150, 150, 20)), out);
   }
 
-  /** DECISIONS.md 2026-12-30 "Gesture recognizer details" item 5: a BEGIN span below 1 px counts as 1 px, so the scale is finite. */
+  /**
+   * DECISIONS.md 2026-12-30 "Gesture recognizer details" item 5: a BEGIN span below 1 px counts as 1 px, so the scale
+   * is finite.
+   */
   @Test
   public void spanBelowOnePixelCountsAsOne() {
     r = new GestureRecognizer(new GestureConfig(20, 40, 400, 600, 0.5, 20), out::add);
@@ -785,21 +802,29 @@ public class GestureRecognizerTest {
     assertEquals(11.0, update.scale(), 1e-9);
   }
 
-  /** DECISIONS.md 2026-12-30 "Gesture recognizer details" item 5: for DoubleTap the flag covers both taps (second tap's DOWN). */
+  /**
+   * DECISIONS.md 2026-12-30 "Gesture recognizer details" item 5: for DoubleTap the flag covers both taps (second tap's
+   * DOWN).
+   */
   @Test
   public void doubleTapEmulatedFromSecondTap() {
     play(script().down(1, 10, 10, false).at(0).up(1).at(80).down(1, 10, 10, true).at(200).up(1, 10, 10, false).at(260));
     assertEquals(List.of(tap(10, 10, 80), new Gesture.DoubleTap(10, 10, 260 * MS, true)), out);
   }
 
-  /** DECISIONS.md 2026-12-30 "Gesture recognizer details" item 5: a LongPress is emulated when its finger's DOWN was. */
+  /**
+   * DECISIONS.md 2026-12-30 "Gesture recognizer details" item 5: a LongPress is emulated when its finger's DOWN was.
+   */
   @Test
   public void longPressEmulatedFromDown() {
     play(script().down(1, 10, 10, true).at(0).tick(600));
     assertEquals(List.of(new Gesture.LongPress(Phase.BEGIN, 10, 10, 600 * MS, true)), out);
   }
 
-  /** DECISIONS.md 2026-12-30 "Gesture recognizer details" item 5: for a Pinch the OR runs over both fingers (first finger). */
+  /**
+   * DECISIONS.md 2026-12-30 "Gesture recognizer details" item 5: for a Pinch the OR runs over both fingers (first
+   * finger).
+   */
   @Test
   public void pinchEmulatedFromTheFirstFinger() {
     play(script().down(1, 0, 0, true).at(0).down(2, 100, 0, false).at(10).move(2, 130, 0).at(20));
@@ -810,7 +835,10 @@ public class GestureRecognizerTest {
     r.onEvent(new TouchEvent(type, 1, List.of(new TouchPoint(1, 10, 10, false)), nanos));
   }
 
-  /** DECISIONS.md 2026-12-30 "Review fixes" item 3 with "Gesture recognizer details" item 1: a late event across a wrapped clock. */
+  /**
+   * DECISIONS.md 2026-12-30 "Review fixes" item 3 with "Gesture recognizer details" item 1: a late event across a
+   * wrapped clock.
+   */
   @Test
   public void lateEventAcrossWrapFiresLongPress() {
     final long t0 = Long.MAX_VALUE - 100 * MS;
@@ -821,7 +849,10 @@ public class GestureRecognizerTest {
       new Gesture.LongPress(Phase.END, 10, 10, t0 + 1000 * MS, false)), out);
   }
 
-  /** DECISIONS.md 2026-12-30 "Review fixes" item 3 and "Gesture recognizer details" item 3: across a wrap, 399 ms is a double tap. */
+  /**
+   * DECISIONS.md 2026-12-30 "Review fixes" item 3 and "Gesture recognizer details" item 3: across a wrap, 399 ms is a
+   * double tap.
+   */
   @Test
   public void doubleTapIntervalIsWrapSafeInside() {
     final long t0 = Long.MAX_VALUE - 100 * MS;
@@ -834,7 +865,10 @@ public class GestureRecognizerTest {
       new Gesture.DoubleTap(10, 10, t0 + 420 * MS, false)), out);
   }
 
-  /** DECISIONS.md 2026-12-30 "Review fixes" item 3 and "Gesture recognizer details" item 3: across a wrap, 400 ms is late. */
+  /**
+   * DECISIONS.md 2026-12-30 "Review fixes" item 3 and "Gesture recognizer details" item 3: across a wrap, 400 ms is
+   * late.
+   */
   @Test
   public void doubleTapIntervalIsWrapSafeAtLimit() {
     final long t0 = Long.MAX_VALUE - 100 * MS;
@@ -877,7 +911,10 @@ public class GestureRecognizerTest {
     }
   }
 
-  /** DECISIONS.md 2026-12-30 "Review fixes" item 3: a duration above MAX_DURATION_MILLIS is rejected, the maximum is allowed. */
+  /**
+   * DECISIONS.md 2026-12-30 "Review fixes" item 3: a duration above MAX_DURATION_MILLIS is rejected, the maximum is
+   * allowed.
+   */
   @Test
   public void configDurationLimit() {
     final long max = GestureConfig.MAX_DURATION_MILLIS;
