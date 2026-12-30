@@ -61,3 +61,17 @@ is done.
 - [x] (done on `touch-edt-hold`) EdtGameModule.java:35-36 Javadoc: "no queued listener runs during a test body" overstates; `invokeAndWait` drains only
       events already queued. Say that.
 - [ ] TEST_BASELINE.md §3.4 heading still says "inferred from configuration, not run"; its commands have since been run.
+
+## Event-thread hold review (2026-12-30, branch `touch-edt-hold`)
+
+- [ ] `EdtGameModule.drainAndHold()` (EdtGameModule.java:118-124) ignores the result of `parked.await`; if the hold never
+      starts within 10 s the test runs unprotected and silently. Throw `IllegalStateException` on false.
+- [ ] A second `drainAndHold()` without `uninstall()` overwrites `release` and parks the event thread for 10 s
+      (EdtGameModule.java:104-107). Guard it or state the precondition.
+- [ ] `uninstall()` drains one level only (EdtGameModule.java:134-139); work queued by the drained events runs after the field
+      is restored. Not seen (0 traces); draining twice would make it less likely.
+- [ ] ZoomerTest.java:122-131 and MapMouseDispatchTest.java:137-148: the static-mock `close()` calls in `finally` are not
+      null-guarded; a `setUp` that throws between `mockStatic(GlobalOptions)` and `mockStatic(GameModule)` leaks a mock.
+- [ ] Javadoc (ZoomerTest.java:66-72, EdtGameModule.java:41-45): state the preconditions of "no queued layout changes the
+      viewport": the hold started, and the test body takes under 10 s.
+- [ ] ZoomerTest.java:71 says "failed once in a full suite run"; also give the 2-of-4 reproduction, or point to TEST_BASELINE.
