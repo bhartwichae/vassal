@@ -147,7 +147,7 @@ def parse_cost(entry):
     api = re.search(DUR + r"\s*API", raw) or re.search(r"API(?: time)?\s*" + DUR, raw)
     wall = re.search(DUR + r"\s*wall", raw) or re.search(r"wall\s*" + DUR, raw)
     added = re.search(r"(\d+) lines added(?:, (\d+) removed)?", raw)
-    model = re.search(r"(sonnet|opus|fable)-5-5", raw)
+    model = re.search(r"(sonnet|opus|fable|haiku)-\d+-\d+", raw)
     sub = re.search(r"subagents?:?\s*(yes|no)", raw, re.I)
     return {"date": date, "phase": phase, "topic": topic,
             "cost_usd": m.group(1) if m else "",
