@@ -17,6 +17,7 @@
  */
 package VASSAL.touch.integration;
 
+import java.awt.event.InputEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 
@@ -28,6 +29,39 @@ import java.awt.event.MouseEvent;
  */
 final class RealMouse extends MouseAdapter {
 
+  private static final int ANY_BUTTON =
+    InputEvent.BUTTON1_DOWN_MASK | InputEvent.BUTTON2_DOWN_MASK | InputEvent.BUTTON3_DOWN_MASK;
+
+  private final Runnable onPress;
+  private boolean buttonDown;
+  private int lastReleaseClickCount;
+
+  /** Creates a listener that only keeps the state. */
+  RealMouse() {
+    this(() -> { });
+  }
+
+  /**
+   * Creates a listener.
+   *
+   * @param onPress runs on each real press
+   */
+  RealMouse(Runnable onPress) {
+    this.onPress = onPress;
+  }
+
+  @Override
+  public void mousePressed(MouseEvent e) {
+    buttonDown = true;
+    onPress.run();
+  }
+
+  @Override
+  public void mouseReleased(MouseEvent e) {
+    buttonDown = (e.getModifiersEx() & ANY_BUTTON) != 0;
+    lastReleaseClickCount = e.getClickCount();
+  }
+
   /**
    * Tells whether a real mouse button is down on the view: a press was seen, and since then no release that
    * left every button up (by {@link MouseEvent#getModifiersEx()}).
@@ -35,7 +69,7 @@ final class RealMouse extends MouseAdapter {
    * @return true if a button is down
    */
   boolean isButtonDown() {
-    throw new UnsupportedOperationException();
+    return buttonDown;
   }
 
   /**
@@ -44,6 +78,6 @@ final class RealMouse extends MouseAdapter {
    * @return the click count, 0 if there was no release yet
    */
   int lastReleaseClickCount() {
-    throw new UnsupportedOperationException();
+    return lastReleaseClickCount;
   }
 }
