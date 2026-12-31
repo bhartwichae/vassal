@@ -5,6 +5,7 @@ Amended after approval, each through a DECISIONS.md entry: §2 the layer table a
 model in §2), the new rule 9, the §4 row "Down, LongPressed | UP beyond slop" and the §4 property tests (their preconditions). The human accepted these amendments on 2026-12-30.
 After Phase 4a (2026-12-30, accepted by the human): §6 the pinch row (centring, DECISIONS "Pinch keeps the map point under the fingers") and
 the N1 result; §9 rows N1, N6 and N9 answered.
+For Phase 4b (2026-12-31, accepted by the human with the 4b plan): §5.1 last bullet, and §6 the bridge rules and the drag seam, each a pointer to its DECISIONS.md entry.
 Sources: `CLAUDE.md`, `DECISIONS.md` (Phase 1 entry 2026-12-12 and the Phase 2 entries), `CODEBASE_MAP.md` (CM),
 `TEST_BASELINE.md` (TB). Abbreviations: M = `vassal-app/src/main/java/VASSAL`, MM = `M/build/module/map`,
 T = `vassal-app/src/test/java/VASSAL`. **UNVERIFIED** marks a claim that no test or hardware run has checked yet.
@@ -195,6 +196,7 @@ spans and deltas stay finite (real screens are far from that limit; DECISIONS.md
 - None available: integration logs each `id`, `reason` and `detail`, shows one message (§7), and installs nothing.
   VASSAL keeps today's mouse behaviour exactly.
 - `start` throws, or the source later sends CANCEL and stops: same fallback, with reason `FAILED`.
+  A later stop cannot be told from a routine CANCEL, so it is not logged (DECISIONS "A source that stops later looks like a routine CANCEL").
 
 | Source | Package | Priority | `probe()` is available when |
 |---|---|---|---|
@@ -263,11 +265,15 @@ Mode B, `false`: the bridge also synthesises tap and drag. Mode B is built only 
 | Pinch | zoom around the fingers | coalesced to one change per EDT turn: `Zoomer.setZoomFactor(start * scale)` (MM/Zoomer.java:649), then `Map.centerAt(Point,int,int)` (Map.java:3325) with tolerance 0, at the map point that puts the centroid's map point back at its viewport position. `centerAt` alone would move that point to the view centre. Near a map edge the scroll is clamped, so the point stays under the fingers only where the map can scroll (DECISIONS "Pinch keeps the map point under the fingers"). Does nothing if `map.getZoomer()` (Map.java:844) is null. | `Zoomer`, `Map` |
 | any `CANCEL` | none | drop pending synthetic events | none |
 
+**Rules this table leaves open** (the order of real and synthetic releases, movement during a long press, finding the map and the window,
+`PrivateMap`, pan and zoom limits) are in DECISIONS "Bridge rules that DESIGN.md §6 leaves open".
+
 **Drag-and-drop risk (explicit).**
 
 - **N1:** whether Swing/X11 DnD starts and drops correctly when driven by an emulated finger is **UNVERIFIED**. Phase 1 only showed that AWT gets a DRAGGED stream. This is a hardware hand-back before Phase 4 changes any drag code (§9).
   **Result (2026-12-30, DECISIONS "N1 result"):** a finger drag works on Xorg. On XWayland the DnD gesture starts and `startDrag` returns, but no drop reaches the target and `dragDropEnd` reports failure; a mouse drag works there. The seam below is therefore needed for XWayland, and Tier 1 can choose it per drag only if some event field tells a finger from a mouse (N3, open).
 - If DnD fails, the fallback is PieceMover's legacy path. A press, drag and release that DnD did not consume ends in `performDrop` (MM/PieceMover.java:1367-1371, 1401). It needs a seam that keeps the DnD recognizer from starting for a touch drag. Today the only gate is `mouseListenerStack.isEmpty()` (Map.java:971-976), and pushing a listener would also take the events away from `PieceMover`. The seam is a Phase 4 change, protected by gap 4 tests.
+  **Decided 2026-12-31:** the seam waits for a source that can tell a finger from a mouse (DECISIONS "Drag seam").
 - **N2:** in Tier 2 the emulating first finger may already have started a piece DnD or a band-select when the second finger lands. Whether a started DnD can be aborted cleanly is unknown; it needs investigation in Phase 5 with hardware.
 - Pinch and pan in mode A therefore depend on N2. Until it is solved, Tier 2 starts pan or pinch only if the second finger lands before the first passed the drag threshold (`GlobalOptions.getDragThreshold`, M/build/module/GlobalOptions.java:889).
 
