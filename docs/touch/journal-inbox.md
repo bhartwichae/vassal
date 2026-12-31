@@ -1,1 +1,14 @@
 # Journal inbox
+
+## 2026-12-31 · Phase 4b: connect touch gestures to VASSAL (TouchSupport, bridge, Map.addTo hook) · Phase 4
+**Prompt** (verbatim, trimmed):
+> Implement Phase 4 step 2 (4b) of touch support in VASSAL [...] The plan fixes the public signatures [...] and I approve it. Commit stubs. Then run the test-writer subagent [...] Report its spec gaps to me before you implement around them.
+
+**Outcome:** new package `VASSAL.touch.integration` (`TouchSupport`, `TouchGestureBridge`, `RealMouse`), one call in `Map.addTo`, a fix in `EdtGameModule`, 71 new tests, three DECISIONS entries dated 2026-12-31. Merged into `touch-support` as `f8655114d` (branch head `727a213ef`), not pushed. Full suite run by me: 1278 tests, 0 failures, 3 skipped. I checked the hook by hand with touch off and on. Not verified: anything with a real finger (N4, N8), because no touch source exists before Phase 5; the fixes made after the review had no second review.
+**Surprises:** DESIGN.md said a right-click on empty map space does nothing; the reviewer found that it centres the map. The pinch entry promised a 1 px rounding error, which is false above zoom 1. The reviewer found 5 should-fixes that 62 passing tests had missed. My first full-suite run tested the code from before the review fixes; the log time and the test count (1269, not 1278) showed it.
+**Lesson:** A test writer who sees only the spec finds gaps in the spec, and a reviewer who reads the code finds false claims in it, so both are needed.
+**Tip:** Compile once and run test groups in parallel JVMs: about 14 s for four groups, without Maven's start-up.
+**Watch out:** Start the full suite only after the last commit, and compare the test count with the expected number.
+**Cost:** Estimated $8.13; API 24m 6s, wall 1h 35m; 3024 lines added, 11 removed (git, whole branch; the status line counts only Write and Edit calls: 150); claude-opus-5-6 $6.84 (7.7m cache read, 426.8k cache write, 119.1k output), claude-sonnet-5-6 $0.96 (668.2k cache read, 136.0k cache write, 55.6k output) (computed from the transcript); prompt cache 94% of input from cache; subagents: yes, $2.50 on claude-opus-5-6, claude-sonnet-5-6; plan limits 5h 17%, 7d 15% (status line); as of 16:04. Model: Opus 5.6. Subagents: yes, `test-writer` (Sonnet) and `reviewer`.
+**Open questions / TODO:** Tier 1 must send CANCEL when a piece drag starts, or a later tap may open a stray menu. Tier 2: event order, fallback to Tier 1, a stop signal for sources. Finger drag on XWayland waits for a source that can tell a finger from a mouse. Does finger jitter (about 16 px) turn a long press into a drag (N4)? Pinches near scale 1.0.
+**Sources:** CLAUDE.md, DESIGN.md, DECISIONS.md, TEST_BASELINE.md, FOLLOWUPS.md, Map.java, PieceMover.java, KeyBufferer.java, MenuDisplayer.java, MapCenterer.java, Zoomer.java, PrivateMap.java, Prefs.java
