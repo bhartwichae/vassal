@@ -259,4 +259,38 @@ public class TouchPinchTest {
     h.source.move(2, 101, 30, 40);
     assertEquals(9.0, zoomer.getZoomFactor(), SNAP);
   }
+
+  /** DECISIONS "Bridge rules", 14: Pinch(END) applies its last scale. */
+  @Test
+  public void pinchEndAppliesTheLastScale() {
+    start(1.0, 200, 150);
+    beginPinch();
+
+    // the lift is at span 135, with no MOVE before it
+    h.source.up(1, -25, 30, 30);
+
+    assertEquals(1.5, zoomer.getZoomFactor(), SNAP);
+  }
+
+  /**
+   * DECISIONS "Bridge rules", 14: a step pending at END is carried out, also if the next pinch begins before the event
+   * thread gets to it. The next pinch goes on from its result.
+   */
+  @Test
+  public void nextPinchStartsFromAPendingStep() {
+    start(1.0, 200, 150);
+    beginPinch();
+    h.hold = true;
+    h.source.move(1, -25, 30, 30);
+    h.source.up(1, -25, 30, 40);
+    h.source.up(2, 110, 30, 50);
+    // span 90 at BEGIN, then 180
+    h.source.down(1, 20, 30, false, 1000);
+    h.source.down(2, 80, 30, false, 1010);
+    h.source.move(2, 110, 30, 1020);
+    h.source.move(2, 200, 30, 1030);
+    h.flush();
+
+    assertEquals(3.0, zoomer.getZoomFactor(), SNAP);
+  }
 }

@@ -124,8 +124,9 @@ public final class TouchSupport {
   /** The window that each finger landed in, by touch id, until the finger lifts. */
   private final java.util.Map<Integer, WindowTouch> fingers = new HashMap<>();
 
-  /** The map that got the last real mouse press. */
-  private Map lastPressed;
+  /** When each showing map got its last real mouse press, as a count of presses. No entry if it had none. */
+  private final java.util.Map<Map, Long> lastPresses = new HashMap<>();
+  private long presses;
 
   /**
    * Creates an instance that nothing else shares.
@@ -138,7 +139,7 @@ public final class TouchSupport {
 
   /**
    * Gives a map touch support if touch is on. {@code Map.addTo} calls this once per map. It never throws a
-   * {@code RuntimeException}, so a touch problem cannot stop a map from loading.
+   * {@code RuntimeException} or {@code LinkageError}, so a faulty touch source cannot stop a map from loading.
    *
    * @param map the map
    */
@@ -158,13 +159,13 @@ public final class TouchSupport {
       if (!env.enabled().getAsBoolean() || !sourceRuns()) {
         return;
       }
-      final RealMouse mouse = new RealMouse(() -> lastPressed = map);
+      final RealMouse mouse = new RealMouse(() -> lastPresses.put(map, ++presses));
       final TouchGestureBridge.Target target = new TouchGestureBridge.Target(map, mouse);
       map.getView().addMouseListener(mouse);
       map.getView().addHierarchyListener(e -> updateWindow(target));
       updateWindow(target);
     }
-    catch (RuntimeException e) {
+    catch (RuntimeException | LinkageError e) {
       logger.error("Touch input could not be set up for a map", e); //NON-NLS
     }
   }
@@ -179,7 +180,7 @@ public final class TouchSupport {
         }
         sources.add(it.next());
       }
-      catch (ServiceConfigurationError e) {
+      catch (ServiceConfigurationError | LinkageError e) {
         // the iterator goes on with the next source
         logger.warn("A touch source could not be loaded", e); //NON-NLS
       }
@@ -219,6 +220,14 @@ public final class TouchSupport {
     else if (best == null || !start(best.source())) {
       for (final Probe p : probes) {
         if (!p.equals(best)) {
+          logNotUsed(p.source(), p.availability());
+        }
+      }
+    }
+    else {
+      // another source runs, but one that is broken, not just unsuitable, must not go unnoticed
+      for (final Probe p : probes) {
+        if (p.availability().reason() == TouchSource.Reason.FAILED) {
           logNotUsed(p.source(), p.availability());
         }
       }
@@ -310,9 +319,7 @@ public final class TouchSupport {
 
   private void leave(WindowTouch w, TouchGestureBridge.Target target) {
     w.targets.remove(target);
-    if (target.map().equals(lastPressed)) {
-      lastPressed = null;
-    }
+    lastPresses.remove(target.map());
     if (!w.targets.isEmpty()) {
       return;
     }
@@ -391,15 +398,19 @@ public final class TouchSupport {
     return null;
   }
 
-  /** Finds the map at a screen point. Of several, in windows that overlap, the one that got the last real press is on top. */
+  /** Finds the map at a screen point. Of several, in windows that overlap, the one with the latest real press is on top. */
   private TouchGestureBridge.Target targetAt(Collection<TouchGestureBridge.Target> targets, Point screen) {
     TouchGestureBridge.Target found = null;
     for (final TouchGestureBridge.Target t : targets) {
-      if (isAt(t.map(), screen) && (found == null || t.map().equals(lastPressed))) {
+      if (isAt(t.map(), screen) && (found == null || lastPress(t) > lastPress(found))) {
         found = t;
       }
     }
     return found;
+  }
+
+  private long lastPress(TouchGestureBridge.Target t) {
+    return lastPresses.getOrDefault(t.map(), 0L);
   }
 
   /** Tells whether a map's view is what the user sees at a screen point, inside the map's own panel. */

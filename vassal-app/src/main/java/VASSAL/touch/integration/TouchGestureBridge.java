@@ -78,6 +78,10 @@ final class TouchGestureBridge implements GestureHandler {
   private record PinchStart(Target target, double zoom, double mapX, double mapY) {
   }
 
+  /** The latest zoom step that has not run yet, with the pinch it belongs to. */
+  private record PendingZoom(PinchStart start, Gesture.Pinch pinch) {
+  }
+
   private final Function<Point, Target> targetAt;
   private final Executor eventThread;
   private final IntSupplier dragThreshold;
@@ -93,7 +97,7 @@ final class TouchGestureBridge implements GestureHandler {
   private double panRestY;
 
   private PinchStart pinchStart;
-  private Gesture.Pinch pendingPinch;
+  private PendingZoom pendingZoom;
 
   /**
    * Creates the bridge for one window.
@@ -129,7 +133,7 @@ final class TouchGestureBridge implements GestureHandler {
   /** Drops every synthetic mouse event and zoom step that is posted but has not run yet. */
   void dropPending() {
     ++generation;
-    pendingPinch = null;
+    pendingZoom = null;
   }
 
   /**
@@ -262,6 +266,8 @@ final class TouchGestureBridge implements GestureHandler {
   private void pinch(Gesture.Pinch pinch) {
     switch (pinch.phase()) {
     case BEGIN:
+      // the pinch before this one may still have a step waiting, and this one starts from its result
+      runPendingZoom();
       pinchStart = startOf(pinch);
       break;
     case CANCEL:
@@ -292,14 +298,18 @@ final class TouchGestureBridge implements GestureHandler {
 
   /** Posts one zoom step for all the pinch updates that arrive before it runs; it uses the last one. */
   private void postZoom(PinchStart start, Gesture.Pinch pinch) {
-    final boolean posted = pendingPinch != null;
-    pendingPinch = pinch;
+    final boolean posted = pendingZoom != null;
+    pendingZoom = new PendingZoom(start, pinch);
     if (!posted) {
-      post(() -> {
-        final Gesture.Pinch last = pendingPinch;
-        pendingPinch = null;
-        zoom(start, last);
-      });
+      post(this::runPendingZoom);
+    }
+  }
+
+  private void runPendingZoom() {
+    final PendingZoom step = pendingZoom;
+    if (step != null) {
+      pendingZoom = null;
+      zoom(step.start(), step.pinch());
     }
   }
 

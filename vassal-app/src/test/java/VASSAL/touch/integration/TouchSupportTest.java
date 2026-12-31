@@ -231,7 +231,66 @@ public class TouchSupportTest {
     assertMouseStillWorks(t);
   }
 
+  /** DESIGN.md §5.1: a source whose probe throws is not available; another one that is available is picked. */
+  @Test
+  public void probeThrowingLeavesTheOtherSources() {
+    final IntegrationHarness.TestMap t = oneMap();
+    final IntegrationHarness.Source low = h.new Source("a", 0);
+    h.source.probeThrows = true;
+    h.sources.add(low);
+
+    h.support(t);
+
+    assertEquals(1, low.starts);
+  }
+
+  /** Javadoc of TouchSupport.register: a source class that does not link cannot stop a map from loading. */
+  @Test
+  public void linkageErrorWhileLoadingSourcesIsNotThrown() {
+    final IntegrationHarness.TestMap t = oneMap();
+    final TouchSupport.Environment e = h.environment();
+    final TouchSupport support = new TouchSupport(new TouchSupport.Environment(e.enabled(), () -> {
+      throw new NoClassDefFoundError("on purpose");
+    }, e.eventThread(), e.scheduler(), e.nanoTime(), e.windowOf(), e.dragThreshold()));
+
+    assertDoesNotThrow(() -> support.add(t.map));
+    assertMouseStillWorks(t);
+  }
+
   // Windows
+
+  /** DECISIONS "Bridge rules", 8: a window that goes away takes its gesture, timer and posted release with it. */
+  @Test
+  public void windowGoneInMidGestureSendsNothing() {
+    final IntegrationHarness.TestMap t = oneMap();
+    h.support(t);
+    final JPanel host = new JPanel();
+
+    // posted release
+    h.source.down(1, 50, 40, false, 0);
+    h.advance(600);
+    h.hold = true;
+    h.source.up(1, 50, 40, 700);
+    h.runNext();
+    assertEquals(1, h.queue.size());
+    h.windows.remove(t.map.getView());
+    rehost(t, host);
+    h.flush();
+    h.hold = false;
+    assertTrue(t.synthetic.isEmpty());
+
+    // finger still down, then the window comes back before it lifts
+    h.windows.put(t.map.getView(), "window");
+    rehost(t, host);
+    h.source.down(1, 50, 40, false, 2000);
+    h.windows.remove(t.map.getView());
+    rehost(t, host);
+    h.windows.put(t.map.getView(), "window");
+    rehost(t, host);
+    h.advance(2700);
+    h.source.up(1, 50, 40, 2800);
+    assertTrue(t.synthetic.isEmpty());
+  }
 
   /** Javadoc of TouchSupport.add (not in the spec): a view already in a window is attached at once, once. */
   @Test

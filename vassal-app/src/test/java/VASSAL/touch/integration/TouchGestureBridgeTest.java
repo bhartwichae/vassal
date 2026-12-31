@@ -505,6 +505,49 @@ public class TouchGestureBridgeTest {
     assertEquals(2, b.synthetic.size());
   }
 
+  /** DECISIONS "Bridge rules", 7: a later press on a third map does not change which of two overlapping maps wins. */
+  @Test
+  public void pressOnAThirdMapDoesNotHideTheLatestOfTheOverlappingMaps() {
+    final IntegrationHarness.TestMap a = h.newMap(0, 0);
+    final IntegrationHarness.TestMap b = h.newMap(0, 0);
+    final IntegrationHarness.TestMap c = h.newMap(300, 0);
+    h.holdEventThread();
+    h.windows.put(a.map.getView(), "A");
+    h.windows.put(b.map.getView(), "B");
+    h.windows.put(c.map.getView(), "C");
+    h.support(a, b, c);
+    for (final IntegrationHarness.TestMap t : List.of(b, c)) {
+      final int x = t.map.getLayeredPane().getX() + 50;
+      h.press(t, x, 40);
+      h.release(t, x, 40, 1);
+    }
+
+    h.source.down(1, 50, 40, false, 0);
+    h.advance(600);
+    h.source.up(1, 50, 40, 700);
+
+    assertNothingSynthetic(a);
+    assertEquals(1, b.synthetic.size());
+  }
+
+  /** DECISIONS "Bridge rules", 15: overlapping maps with no real press yet: the window attached first. */
+  @Test
+  public void overlappingMapsWithoutAPressUseTheFirstWindow() {
+    final IntegrationHarness.TestMap a = h.newMap(0, 0);
+    final IntegrationHarness.TestMap b = h.newMap(0, 0);
+    h.holdEventThread();
+    h.windows.put(a.map.getView(), "A");
+    h.windows.put(b.map.getView(), "B");
+    h.support(a, b);
+
+    h.source.down(1, 50, 40, false, 0);
+    h.advance(600);
+    h.source.up(1, 50, 40, 700);
+
+    assertEquals(1, a.synthetic.size());
+    assertNothingSynthetic(b);
+  }
+
   // Pan
 
   /** Two fingers 80 px apart, then both up by 30: Pan(BEGIN) with that movement (DECISIONS "recognizer details", 2). */
@@ -527,6 +570,19 @@ public class TouchGestureBridgeTest {
 
     assertEquals(new Point(240, 180), t.viewPosition());
     assertNothingSynthetic(t);
+  }
+
+  /** DECISIONS "Bridge rules", 14: Pan(END) applies its last movement. */
+  @Test
+  public void panEndAppliesTheLastMovement() {
+    final IntegrationHarness.TestMap t = oneMap();
+    t.viewport.setViewPosition(new Point(200, 150));
+
+    startPan(0);
+    h.source.up(1, 10, 20, 40);
+
+    // the centroid moved by half of the 40 px
+    assertEquals(new Point(220, 180), t.viewPosition());
   }
 
   /** DESIGN.md §6, row Two-finger pan: component pixels, whatever the zoom. */
