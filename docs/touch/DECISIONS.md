@@ -514,6 +514,10 @@ fingers (Phase 4)
     0 pixels wide.
 12. Any CANCEL (gesture or touch event) also drops a zoom step that is still pending. The map stays at the last zoom applied.
 13. A pinch whose scale stays near 1.0 is not filtered. One take is too little to choose a band; the follow-up stays open for Phase 5.
+14. (Human, 2026-12-31, from the test writer's spec gaps) `Pan(END)` and `Pinch(END)` apply their last movement, and a zoom step still
+    pending at END is carried out. Precondition: the END is not a CANCEL.
+15. (Human, 2026-12-31, same) Where map windows overlap and none of those maps had a real press yet, the map whose window was attached first
+    gets the finger. It may be the hidden one; only a source whose DOWN can come before the real press (Tier 2) gets into this case.
 **Known limits:** a long press on one piece of a multiple selection opens the menu for that piece only, because the real release has
 already reduced the selection to it (MM/KeyBufferer.java:391). While an LOS thread or a rotation is on the map's listener stack, a synthetic
 release goes to it, as `Map` dispatch does with every event.
