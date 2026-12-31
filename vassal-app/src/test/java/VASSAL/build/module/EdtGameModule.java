@@ -100,8 +100,13 @@ public final class EdtGameModule {
   /**
    * Runs the events already queued, then parks the event thread until
    * {@link #uninstall} or {@link #HOLD_SECONDS}, whichever comes first.
+   * @throws IllegalStateException if the event thread is already held, or if
+   *     the hold does not start in time, so no test runs unprotected
    */
   public static void drainAndHold() {
+    if (release != null) {
+      throw new IllegalStateException("already held: call uninstall() first");
+    }
     drain();
     final CountDownLatch parked = new CountDownLatch(1);
     final CountDownLatch latch = new CountDownLatch(1);
@@ -116,7 +121,9 @@ public final class EdtGameModule {
       }
     });
     try {
-      parked.await(HOLD_SECONDS, TimeUnit.SECONDS);
+      if (!parked.await(HOLD_SECONDS, TimeUnit.SECONDS)) {
+        throw new IllegalStateException("the event thread did not park within " + HOLD_SECONDS + " s");
+      }
     }
     catch (InterruptedException e) {
       Thread.currentThread().interrupt();

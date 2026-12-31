@@ -127,6 +127,7 @@ import VASSAL.tools.WrapLayout;
 import VASSAL.tools.menu.MenuManager;
 import VASSAL.tools.swing.SplitPane;
 import VASSAL.tools.swing.SwingUtils;
+import VASSAL.touch.integration.TouchSupport;
 import net.miginfocom.swing.MigLayout;
 import org.apache.commons.lang3.SystemUtils;
 import org.apache.commons.lang3.math.NumberUtils;
@@ -980,6 +981,7 @@ public class Map extends AbstractToolbarItem implements GameComponent, MouseList
       theMap, DnDConstants.ACTION_MOVE, dgl);
     theMap.setDropTarget(PieceMover.DragHandler.makeDropTarget(
       theMap, DnDConstants.ACTION_MOVE, this));
+    TouchSupport.register(this);
     g.getGameState().addGameComponent(this);
     g.getToolBar().add(getLaunchButton());
     getLaunchButton().setEnabled(useLaunchButtonEdit);

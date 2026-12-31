@@ -459,6 +459,79 @@ centroid's current viewport position `v` (component point minus view position): 
 **Why:** a pinch off the view centre would otherwise jump the map. Tolerance 0, because with a tolerance `centerAt` may not scroll
 at all (`ZoomerTest.centerAtWithinToleranceDoesNotScroll`).
 **Preconditions:** the map can scroll that far. Near a map edge `centerAt` clamps (Map.java:3335-3336), so the point drifts off the
-fingers there. Rounding to whole pixels can shift it by up to one pixel per step; the bridge computes from the pinch's BEGIN zoom
-and point each time, so the error does not add up. Pinch runs with the centre-copy suppression set after its first step
+fingers there. Rounding can shift it by up to `zoom / 2 + 1` component pixels, because `Map.scale` truncates to whole map points
+(Map.java:1386) and one map point is `zoom` pixels wide (corrected 2026-12-31: this said one pixel, which is false above zoom 1). The
+bridge keeps `m` unrounded and computes from the pinch's BEGIN zoom and point each time, so the error does not add up. Pinch runs with the centre-copy suppression set after its first step
 (`afterSetZoomFactorClampedCenterAtKeepsRequestedCentre`); the 4b tests use the `ZoomerTest` set-up to cover it.
+
+## 2026-12-31: Drag seam: wait for a source that can tell a finger from a mouse (Phase 4)
+
+**Phase:** 4 (VASSAL integration)
+**Depends on:** 2026-12-30 N1 result: a finger drags a piece on Xorg, not on XWayland (Phase 4); DESIGN.md §6 "Drag-and-drop risk", §9 N3
+**Decision:** 4b changes no drag code. The seam waits until a source can tell a finger from a mouse: Tier 2, or Tier 1 if N3 finds a field.
+**Design for later:** one more condition in the drag gate of `Map.addTo` (Map.java:972-977), which refuses DnD while the active source
+reports an emulated finger down on that view, on XWayland only. The emulated press, drag and release then reach `PieceMover`'s legacy
+path and `performDrop` (MM/PieceMover.java:1367-1371, 1401).
+**Preconditions of that design:** the source marks fingers reliably, and the finger is known before DnD starts. Events re-posted with
+`invokeLater` can be too late for that, so the source's own thread must set the flag. Neither is verified.
+**Why not the alternatives:** a preference would also take DnD away from the mouse, which works on XWayland. Falling back when
+`dragDropEnd` fails is wrong for a mouse drag that was cancelled or dropped off the map, which ends the same way.
+**Consequence:** until then a finger cannot drag a piece on XWayland, the same as in today's VASSAL. On Xorg it can.
+
+## 2026-12-31: Bridge rules that DESIGN.md §6 leaves open (Phase 4)
+
+**Phase:** 4 (VASSAL integration)
+**Depends on:** DESIGN.md §3 and §6; TEST_BASELINE "Phase 4a characterisation tests"; 2026-12-30 Pinch keeps the map point under the
+fingers (Phase 4)
+**Decision:**
+1. Kinds of synthetic event: only a `MOUSE_RELEASED` with `clickCount=2`, button 1, or with `popupTrigger=true`, button 3, `clickCount=1`.
+   Never a main-button release with `clickCount=1`, because `PieceMover` drops on it even without a press (`releaseWithoutPressDrops`).
+2. Order: the real release must be handled completely before the synthetic one. Otherwise the synthetic release resolves an open band-select
+   (`buttonThreeReleaseDuringBandSelectResolvesIt`), or clears `PieceMover.dragBegin` (MM/PieceMover.java:1373), so that the real release
+   then drops. Tier 1 meets this: it sees the release as a listener on the view and integration re-posts its event, so the gesture runs
+   after that AWT event is finished. Tier 2 may not: XI2 events come over another connection and can overtake the AWT release.
+   Guard for both: a posted synthetic event is dropped if a real mouse button is down on that view when it is due. This also covers a new press
+   that arrives in between. The cost is that Tier 2 may lose a menu or a double tap; Phase 5 decides whether it should wait instead.
+3. Long press after movement: `LongPress(END)` sends nothing if the finger was ever more than VASSAL's drag threshold
+   (`GlobalOptions.getDragThreshold`) from its DOWN point on the x or the y axis. The recognizer's slop is wider, so a piece drag may
+   have begun, and `MenuDisplayer` does not check that for a popup trigger (`triggerIgnoresBreachedThresholdAndLasso`).
+4. Press point: the bridge keeps the finger's DOWN point. `LongPress` carries the current position, which can be a slop away.
+5. `pointerEmulated` makes no difference yet. `Tap` and `Drag` do nothing with either value, because mode B is not built. The other
+   gestures act the same in both modes.
+6. Finding the map: the map view must be the deepest component at the point, so a toolbar, an inset over the map or a clipped part of the
+   view does not count. `Pan` and `Pinch` keep the map they began on.
+7. Fingers and windows: `TouchEvent` names no window. A finger belongs to the window of the map view it landed on, until it lifts, and
+   each window's recognizer sees only its own fingers. A finger that lands on no map view is ignored. Where map windows overlap on the
+   screen, the map with the latest real press wins. That is right if the real press comes before the touch DOWN (Tier 1).
+8. "Has a window" (§3, Lifecycle) means that the view is showing in one. A window is attached when its first map view shows, and
+   detached when its last one no longer does.
+9. `PrivateMap` (N9): `Map.mouseReleased` does not pass through the view's listener gate, so registering through the gated methods is
+   not enough. The bridge acts only if the map is a mouse listener of its own view at that moment. So a private map that the
+   player may see but not access gets no touch pan or zoom either.
+10. Pan: moves by whole pixels, carries the fraction over, and stays within the map. It first clears the auto-centre suppression, as the
+    wheel handlers do (M/tools/ScrollPane.java:120), so the next zoom keeps the place the user panned to.
+11. Pinch limits: the zoom stays between 0.05 and 8.0, or the zoom at BEGIN if that is outside. With no limit a very small zoom gives a view
+    0 pixels wide.
+12. Any CANCEL (gesture or touch event) also drops a zoom step that is still pending. The map stays at the last zoom applied.
+13. A pinch whose scale stays near 1.0 is not filtered. One take is too little to choose a band; the follow-up stays open for Phase 5.
+14. (Human, 2026-12-31, from the test writer's spec gaps) `Pan(END)` and `Pinch(END)` apply their last movement, and a zoom step still
+    pending at END is carried out. Precondition: the END is not a CANCEL.
+15. (Human, 2026-12-31, same) Where map windows overlap and none of those maps had a real press yet, the map whose window was attached first
+    gets the finger. It may be the hidden one; only a source whose DOWN can come before the real press (Tier 2) gets into this case.
+16. (Human, 2026-12-31, from the review) A long press on empty map space stays equal to a right-click: a map with a `MapCenterer` centres
+    there (MM/MapCenterer.java:80-96). With Tier 1 a mouse hold of 600 ms on empty space does it too, on release.
+**Known limits:** a long press on one piece of a multiple selection opens the menu for that piece only, because the real release has
+already reduced the selection to it (MM/KeyBufferer.java:391). While an LOS thread or a rotation is on the map's listener stack, a synthetic
+release goes to it, as `Map` dispatch does with every event.
+**Why:** §6 names the action for each gesture but not these cases. Each choice prefers doing nothing over moving a piece by mistake.
+
+## 2026-12-31: A source that stops later looks like a routine CANCEL (Phase 4)
+
+**Phase:** 4 (VASSAL integration)
+**Depends on:** DESIGN.md §5.1, last bullet; §3 `TouchSource`
+**Decision:** §5.1 asks for the fallback, with reason `FAILED`, when a source sends CANCEL and stops. The api has no signal for "stopped",
+and a CANCEL alone is routine. So 4b treats every CANCEL alike: gestures end, pending work is dropped, and later events still work.
+It cannot log `FAILED` in this case. When `probe` or `start` throws, it does. If `start` throws, no lower source is tried, because §5.1
+says "same fallback" as when none is available.
+**Preconditions:** the mouse behaves as today after such a stop, because integration only adds listeners and never takes an event away.
+**Open:** Phase 5 decides whether `TouchSource` needs a stop signal, and whether a failed Tier 2 should fall back to Tier 1.

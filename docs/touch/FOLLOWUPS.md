@@ -16,8 +16,8 @@ is done.
 
 ## Replay test of the Phase 1 captures (2026-12-30, after Phase 3)
 
-- [ ] A quick two- or three-finger tap can become a small `Pinch` (xorg150 step 7: scale 1.05 after 40 ms). Decide in
-      Phase 4 or 6 whether integration ignores a pinch whose scale stays close to 1.0, or whether `pinchMinSpanChangePx`
+- [ ] A quick two- or three-finger tap can become a small `Pinch` (xorg150 step 7: scale 1.05 after 40 ms). Left as it is
+      in Phase 4b (DECISIONS "Bridge rules", 13); decide with hardware in Phase 5 whether integration ignores a pinch whose scale stays close to 1.0, or whether `pinchMinSpanChangePx`
       should grow. When it changes, `GestureReplayTest.step7ThreeFingerTapGivesNoSingleFingerGesture` must be updated.
 - [ ] When the Linux Tier 2 (XI2) source exists, run it against the same takes on hardware and compare with the replay.
 
@@ -64,10 +64,6 @@ is done.
 
 ## Event-thread hold review (2026-12-30, branch `touch-edt-hold`)
 
-- [ ] `EdtGameModule.drainAndHold()` (EdtGameModule.java:118-124) ignores the result of `parked.await`; if the hold never
-      starts within 10 s the test runs unprotected and silently. Throw `IllegalStateException` on false.
-- [ ] A second `drainAndHold()` without `uninstall()` overwrites `release` and parks the event thread for 10 s
-      (EdtGameModule.java:104-107). Guard it or state the precondition.
 - [ ] `uninstall()` drains one level only (EdtGameModule.java:134-139); work queued by the drained events runs after the field
       is restored. Not seen (0 traces); draining twice would make it less likely.
 - [ ] ZoomerTest.java:122-131 and MapMouseDispatchTest.java:137-148: the static-mock `close()` calls in `finally` are not
@@ -75,3 +71,34 @@ is done.
 - [ ] Javadoc (ZoomerTest.java:66-72, EdtGameModule.java:41-45): state the preconditions of "no queued layout changes the
       viewport": the hold started, and the test body takes under 10 s.
 - [ ] ZoomerTest.java:71 says "failed once in a full suite run"; also give the 2-of-4 reproduction, or point to TEST_BASELINE.
+
+## Phase 4b, TouchSupport and bridge (2026-12-31)
+
+For Phase 5:
+
+- [ ] Tier 1 must send CANCEL when a drag-and-drop starts. From then on AWT gives the view no DRAGGED or RELEASED events (expected
+      from how AWT works; check on hardware), so the recognizer would keep the finger down, and a later tap near that spot could end as a
+      long press and open a menu.
+- [ ] Tier 2: a synthetic release is dropped while a real button is down (DECISIONS "Bridge rules", 2). If XI2 events often overtake the
+      AWT release, menus and double taps get lost; decide whether to wait for the release instead.
+- [ ] Tier 2: overlapping map windows with no real press yet use the window attached first (DECISIONS "Bridge rules", 15).
+- [ ] A failed Tier 2 does not fall back to Tier 1, and a source cannot say that it stopped (DECISIONS "A source that stops later").
+- [ ] The drag seam (DECISIONS "Drag seam") and N2, a started drag when the second finger lands, are not handled.
+
+Other:
+
+- [ ] While an LOS thread or a rotation is on the map's listener stack, a synthetic release goes to it. An LOS thread takes a button-1 release
+      as its end (MM/LOS_Thread.java:600). Check whether a double tap can hit that.
+- [ ] The log line per source (DESIGN.md §5.1) has no test. It was checked once with a throwaway program (2026-12-31).
+- [ ] A private map that the player may see but not access gets no touch pan, though its scroll bars work with the mouse.
+
+## Review of touch-support..touch-phase4b (2026-12-31, Phase 4b)
+
+- [ ] Nothing fails if `TouchSupport.register(this)` is removed from `Map.addTo`, or if the production preference reader always says off:
+      `Map.addTo` needs a display. A Phase 5 or 6 run with a real source covers both.
+- [ ] The hook added two lines to Map.java, so `Map.java:NNN` references written before 2026-12-31 are off by 1 (up to line 983) or 2 (after it).
+- [ ] A map that leaves a window which still shows another map keeps its pending release, zoom step and pan or pinch target
+      (`TouchSupport.leave`). The reviewer found only harmless effects.
+- [ ] A double tap on a piece whose Action Button opens a menu shows that menu once more, because `MenuDisplayer` also acts on button-1
+      releases (MM/MenuDisplayer.java:258-300). Look at it on hardware together with N4.
+- [ ] `TouchSupport.loadSources` would loop forever if reading the services files kept failing with an `IOException`. Very unlikely.
