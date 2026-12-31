@@ -581,10 +581,10 @@ public class TouchGestureBridgeTest {
     final IntegrationHarness.TestMap t = oneMap();
     t.viewport.setViewPosition(new Point(790, 690));
 
-    h.source.down(1, 50, 50, false, 0);
-    h.source.down(2, 130, 50, false, 10);
-    h.source.move(1, 10, 10, 20);
-    h.source.move(2, 90, 10, 30);
+    // up first, then left: one finger moving diagonally would change the span more than the centroid, a pinch
+    startPan(0);
+    h.source.move(1, 10, 20, 40);
+    h.source.move(2, 90, 20, 50);
 
     assertEquals(new Point(800, 700), t.viewPosition());
   }
