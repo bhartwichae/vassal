@@ -73,7 +73,8 @@ def find_transcript(sid, snap):
 
 def model_part(model, tok, cost):
 	_, cw5, cw1, cr, out = tok
-	return (f"{model} ${cost:.2f} ({human_tokens(cr)} cache read, {human_tokens(cw5 + cw1)} cache write, "
+	price = f"${cost:.2f}" if model in us.PRICES else "price unknown"
+	return (f"{model} {price} ({human_tokens(cr)} cache read, {human_tokens(cw5 + cw1)} cache write, "
 		f"{human_tokens(out)} output)")
 
 
@@ -131,7 +132,9 @@ def main(argv):
 		if sub_msgs:
 			sub_cost = sum(m[3] for m in sub_msgs)
 			models = sorted({m[1] for m in sub_msgs})
-			parts.append(f"subagents: yes, ${sub_cost:.2f} on {', '.join(models)}")
+			unknown = us.unpriced(sub_msgs)
+			price = f"price unknown for {', '.join(unknown)}" if unknown else f"${sub_cost:.2f}"
+			parts.append(f"subagents: yes, {price} on {', '.join(models)}")
 		else:
 			parts.append("subagents: none")
 	else:

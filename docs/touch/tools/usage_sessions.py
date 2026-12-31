@@ -15,7 +15,8 @@ Commands
 
 PROJECT_GLOB matches folder names under ~/.claude/projects (default: *vassal* *touch-spike*).
 
-Prices (USD per million tokens, from the claude-api reference, cached 2026-11-03): input, output, cache read.
+Prices (USD per million tokens, from the claude-api reference, cached 2026-12-10): input, output, cache read.
+A model that is not in PRICES counts as $0 in the totals; unpriced() names such models, so the output can say so.
 Cache writes are priced at 1.25x input (5 min) and 2x input (1 h): standard multipliers, not verified.
 Computed costs run about 5% below the /cost figures Claude Code shows (some background calls are not logged).
 """
@@ -29,6 +30,8 @@ import sys
 
 ROOT = os.path.expanduser("~/.claude/projects")
 PRICES = {
+	"claude-opus-5-6": (4.00, 20.00, 0.20),
+	"claude-sonnet-5-6": (2.00, 10.00, 0.10),
 	"claude-opus-5-5": (4.00, 20.00, 0.20),
 	"claude-sonnet-5-5": (2.00, 10.00, 0.10),
 	"claude-haiku-5-5": (0.10, 0.50, 0.01),
@@ -113,6 +116,11 @@ def tokens_by_model(msgs):
 	return t
 
 
+def unpriced(msgs):
+	"""Return the models that used tokens but have no entry in PRICES, sorted."""
+	return sorted(m for m, t in tokens_by_model(msgs).items() if m not in PRICES and any(t))
+
+
 def cmd_sessions(all_s):
 	for s in all_s:
 		allm = sorted(s["msgs"] + s["sub"])
@@ -147,6 +155,9 @@ def cmd_costs(all_s):
 		else:
 			print("   no /journal in this session")
 	print(f"ALL ${grand:.2f}")
+	unknown = unpriced([m for s in all_s for m in s["msgs"] + s["sub"]])
+	if unknown:
+		print(f"WARNING: price unknown, counted as $0: {', '.join(unknown)} (add to PRICES)")
 
 
 def main(argv):
