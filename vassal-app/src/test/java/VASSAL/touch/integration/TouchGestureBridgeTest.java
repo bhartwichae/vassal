@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import VASSAL.build.module.PrivateMap;
 import VASSAL.build.module.map.KeyBufferer;
+import VASSAL.build.module.map.MapCenterer;
 import VASSAL.build.module.map.PieceMover;
 import VASSAL.counters.BasicPiece;
 import VASSAL.counters.GamePiece;
@@ -169,6 +170,23 @@ public class TouchGestureBridgeTest {
     assertEquals(1, t.synthetic.size());
     assertPopup(t.synthetic.get(0), 50, 40);
     assertTrue(t.otherSynthetic.isEmpty());
+  }
+
+  /** DECISIONS "Bridge rules", 16: on empty space a long press centres the map, as a right-click does. */
+  @Test
+  public void longPressOnEmptySpaceCentresTheMap() {
+    final IntegrationHarness.TestMap t = h.newMap(0, 0);
+    new MapCenterer().addTo(t.map);
+    h.holdEventThread();
+    h.support(t);
+    t.viewport.setViewPosition(new Point(200, 150));
+
+    h.tap(t, 150, 80, 0);
+    assertEquals(new Point(200, 150), t.viewPosition());
+    h.longPress(t, 150, 80, 2000);
+
+    // map point (350, 230) in the middle of the 200 by 100 view
+    assertEquals(new Point(250, 180), t.viewPosition());
   }
 
   /** DECISIONS "Bridge rules", 5: the same with a finger the OS did not emulate. */

@@ -91,3 +91,14 @@ Other:
       as its end (MM/LOS_Thread.java:600). Check whether a double tap can hit that.
 - [ ] The log line per source (DESIGN.md §5.1) has no test. It was checked once with a throwaway program (2026-12-31).
 - [ ] A private map that the player may see but not access gets no touch pan, though its scroll bars work with the mouse.
+
+## Review of touch-support..touch-phase4b (2026-12-31, Phase 4b)
+
+- [ ] Nothing fails if `TouchSupport.register(this)` is removed from `Map.addTo`, or if the production preference reader always says off:
+      `Map.addTo` needs a display. A Phase 5 or 6 run with a real source covers both.
+- [ ] The hook added two lines to Map.java, so `Map.java:NNN` references written before 2026-12-31 are off by 1 (up to line 983) or 2 (after it).
+- [ ] A map that leaves a window which still shows another map keeps its pending release, zoom step and pan or pinch target
+      (`TouchSupport.leave`). The reviewer found only harmless effects.
+- [ ] A double tap on a piece whose Action Button opens a menu shows that menu once more, because `MenuDisplayer` also acts on button-1
+      releases (MM/MenuDisplayer.java:258-300). Look at it on hardware together with N4.
+- [ ] `TouchSupport.loadSources` would loop forever if reading the services files kept failing with an `IOException`. Very unlikely.

@@ -469,7 +469,7 @@ bridge keeps `m` unrounded and computes from the pinch's BEGIN zoom and point ea
 **Phase:** 4 (VASSAL integration)
 **Depends on:** 2026-12-30 N1 result: a finger drags a piece on Xorg, not on XWayland (Phase 4); DESIGN.md §6 "Drag-and-drop risk", §9 N3
 **Decision:** 4b changes no drag code. The seam waits until a source can tell a finger from a mouse: Tier 2, or Tier 1 if N3 finds a field.
-**Design for later:** one more condition in the drag gate of `Map.addTo` (Map.java:971-976), which refuses DnD while the active source
+**Design for later:** one more condition in the drag gate of `Map.addTo` (Map.java:972-977), which refuses DnD while the active source
 reports an emulated finger down on that view, on XWayland only. The emulated press, drag and release then reach `PieceMover`'s legacy
 path and `performDrop` (MM/PieceMover.java:1367-1371, 1401).
 **Preconditions of that design:** the source marks fingers reliably, and the finger is known before DnD starts. Events re-posted with
@@ -518,6 +518,8 @@ fingers (Phase 4)
     pending at END is carried out. Precondition: the END is not a CANCEL.
 15. (Human, 2026-12-31, same) Where map windows overlap and none of those maps had a real press yet, the map whose window was attached first
     gets the finger. It may be the hidden one; only a source whose DOWN can come before the real press (Tier 2) gets into this case.
+16. (Human, 2026-12-31, from the review) A long press on empty map space stays equal to a right-click: a map with a `MapCenterer` centres
+    there (MM/MapCenterer.java:80-96). With Tier 1 a mouse hold of 600 ms on empty space does it too, on release.
 **Known limits:** a long press on one piece of a multiple selection opens the menu for that piece only, because the real release has
 already reduced the selection to it (MM/KeyBufferer.java:391). While an LOS thread or a rotation is on the map's listener stack, a synthetic
 release goes to it, as `Map` dispatch does with every event.

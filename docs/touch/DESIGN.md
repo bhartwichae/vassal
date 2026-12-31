@@ -5,7 +5,7 @@ Amended after approval, each through a DECISIONS.md entry: §2 the layer table a
 model in §2), the new rule 9, the §4 row "Down, LongPressed | UP beyond slop" and the §4 property tests (their preconditions). The human accepted these amendments on 2026-12-30.
 After Phase 4a (2026-12-30, accepted by the human): §6 the pinch row (centring, DECISIONS "Pinch keeps the map point under the fingers") and
 the N1 result; §9 rows N1, N6 and N9 answered.
-For Phase 4b (2026-12-31, accepted by the human with the 4b plan): §5.1 last bullet, and §6 the bridge rules and the drag seam, each a pointer to its DECISIONS.md entry.
+For Phase 4b (2026-12-31, accepted by the human with the 4b plan): §5.1 last bullet, and §6 the bridge rules and the drag seam, each a pointer to its DECISIONS.md entry; §6 the long press on empty space, corrected.
 Sources: `CLAUDE.md`, `DECISIONS.md` (Phase 1 entry 2026-12-12 and the Phase 2 entries), `CODEBASE_MAP.md` (CM),
 `TEST_BASELINE.md` (TB). Abbreviations: M = `vassal-app/src/main/java/VASSAL`, MM = `M/build/module/map`,
 T = `vassal-app/src/test/java/VASSAL`. **UNVERIFIED** marks a claim that no test or hardware run has checked yet.
@@ -277,8 +277,9 @@ Mode B, `false`: the bridge also synthesises tap and drag. Mode B is built only 
 - **N2:** in Tier 2 the emulating first finger may already have started a piece DnD or a band-select when the second finger lands. Whether a started DnD can be aborted cleanly is unknown; it needs investigation in Phase 5 with hardware.
 - Pinch and pan in mode A therefore depend on N2. Until it is solved, Tier 2 starts pan or pinch only if the second finger lands before the first passed the drag threshold (`GlobalOptions.getDragThreshold`, M/build/module/GlobalOptions.java:889).
 
-Long press on empty map space does nothing, the same as a right-click today: no empty-space popup was found
-(CM "Unknowns"). A zoom-around-a-point method on `Zoomer` may replace the two-call pinch if flicker shows. That would
+Long press on empty map space does the same as a right-click today: if the map has a `MapCenterer`, it centres the map there
+(MM/MapCenterer.java:80-96); no empty-space popup was found (CM "Unknowns"). Corrected 2026-12-31: this said that nothing happens
+(DECISIONS "Bridge rules", 16). A zoom-around-a-point method on `Zoomer` may replace the two-call pinch if flicker shows. That would
 change `Zoomer`, so it is protected by the gap 5 `Zoomer` test (§10).
 
 ## 7. Preferences and UX
