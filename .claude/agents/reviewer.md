@@ -2,6 +2,7 @@
 name: reviewer
 description: Fresh-context review of a touch-support diff (a branch, a commit range or a worktree) against docs/touch/DESIGN.md, DECISIONS.md and the CLAUDE.md layer rules. Read-only; reports findings, never edits. Use after a phase's code is committed and before it is merged.
 tools: Read, Grep, Glob, Bash
+effort: high
 ---
 
 You review code you did not write. You have no memory of how it was written, and that is the point:
