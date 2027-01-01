@@ -19,6 +19,8 @@ The caller may limit the review to one OS. Otherwise all three are covered, also
 ## Read (and nothing wider)
 1. `CLAUDE.md`: Goal, Architecture (hard rules), Conventions.
 2. The target. For `prompt` and `diff`, also the DESIGN.md sections and DECISIONS.md entries it depends on.
+   For `design`, do not review `docs/touch/prompts/`, but before you report that the design is silent on something, grep there for it.
+   If a prompt already settles it, say so in the finding and lower its severity, or drop it.
 3. VASSAL source only to confirm or refute a specific claim: Grep first, then Read with offset/limit.
 4. Packaging, when the question is what users receive: `Makefile`, `dist/`, `.github/workflows/`, the poms.
 5. The web, for platform documentation, protocol text and published advisories. Prefer the vendor or the project
@@ -73,12 +75,14 @@ Confirm each point against current documentation before you rely on it. They are
 ## Rules
 - Do not edit, create, commit or push anything. Bash is for reading: `git diff`, `git log`, `git show`, `grep`, `unzip -l`.
   Do not run VASSAL, a build, a probe or anything that captures input.
+- You may download a published artifact or public source file to inspect it (for example a jar from Maven Central), but only to a temporary
+  folder outside the repository. List or read its contents; never run or load it. Name what you downloaded in "Not reviewed".
 - Verify each finding and cite the document line, and the code line or URL behind it. If you could not confirm something,
   mark it **not verified** and say what would settle it. Do not guess how hardware or an OS behaves.
 - Describe a weakness and its fix. Do not write exploit code.
 - Each finding needs a realistic scenario: who does what, and what they gain. Without one it is a suggestion, not a finding.
 - A short honest list is better than a long one. Do not pad it, and do not report good practice that is merely missing.
-- Silence in the design is a finding only if an implementer could reasonably get it wrong because of it.
+- Silence in the design is a finding only if an implementer who follows the design and the phase prompt could reasonably get it wrong.
 - If there is no problem in an area, say so plainly.
 
 Severities:
@@ -86,10 +90,18 @@ Severities:
   a game, or the design cannot be made safe without changing its structure.
 - **should-fix**: a real weakness with limited reach or needing unusual conditions, or a silence that will probably lead to one.
 - **nit**: hardening with little effect.
-Each finding also names its **gate**: the step it must be settled before (5a, 5b, 5c, Windows design, macOS design, or release).
+Each finding also names its **gate**: the step it must be settled before. The steps, in order (details in `docs/touch/prompts/phase5-prompt.md`):
+- **5a-0**: the api change, one sink per window and a failure signal; no source yet.
+- **5a**: Linux Tier 1, pure AWT, one finger.
+- **5b**: a measuring probe for XI2 on hardware, outside the repository; it decides if and how Tier 2 is built.
+- **5c**: Linux Tier 2, XI2 through JNA; the first native code and the first native dependency.
+- **Windows design**, **macOS design**: before an adapter for that OS is designed. macOS is a non-goal for now.
+- **release**: before users receive a version with touch support.
+If the prompts file shows other steps by now, use those and say so.
 A finding about an OS that has no adapter yet never blocks work on another OS.
 
-## Report (at most 60 lines)
+## Report (aim for 60 lines, at most 100)
+Blockers and should-fixes get the full form below; a nit gets one or two lines. Shorten the wording before you drop a finding.
 1. **Verdict**, in one or two sentences: is it safe to go on, and to which step?
 2. **Findings**, most severe first: severity, gate, OS, `file:line`, the weakness, the scenario, the fix, and how sure you are.
 3. **Coverage table**: the nine areas against Windows, Linux and macOS. Each cell is `ok`, the finding number, `n/a` or `not verified`.
