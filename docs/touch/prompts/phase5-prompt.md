@@ -1,9 +1,10 @@
-# Phase 5: Linux touch sources (three main-session prompts; Windows waits for its spike)
+# Phase 5: Linux touch sources (four main-session prompts; Windows waits for its spike)
 
-Phase 5 runs in **three sessions**, in this order:
+Phase 5 runs in **four sessions**, in this order:
 
 | Prompt | What | Output | Needs hardware |
 |---|---|---|---|
+| 5a-0 | The api change from the security review: one sink per window, a failure signal, fallback | code, merged | no |
 | 5a | Tier 1, `LinuxEmulatedPointerSource` (pure AWT, one finger) | code, merged | at the end: checklist |
 | 5b | XI2 probe: answers U1, N2 and the event order for Tier 2 | a DECISIONS.md entry, no VASSAL code | yes, it is the point |
 | 5c | Tier 2, `LinuxXi2Source` (XI2 through JNA: pan and pinch) | code, merged | at the end: checklist |
@@ -28,11 +29,55 @@ subagent. Start in plan mode (`/plan`) and review the class and test list before
 accept-edits mode (Shift+Tab) cuts down permission prompts. Use `/effort high` for 5a and 5c (state, threads, native code).
 
 **Preconditions for all:** DESIGN.md says approved; Phase 4b is merged into `touch-support` (done, `f8655114d`).
+**Extra for 5a-0:** the design changes of the security review are accepted (done, 2027-01-01).
+**Extra for 5a:** 5a-0 is merged.
 **Extra for 5c:** 5a is merged, and 5b's DECISIONS.md entry says which way of selecting touch events to use.
 
 **Turning touch on for a hardware run** (there is no preference UI before Phase 6): close VASSAL, add the line `touchEnabled=true` to
 `~/.VASSAL/prefs/V_Global`, start VASSAL. The log `~/.VASSAL/errorLog-<version>` then says `Touch input uses <source id>` once the first map
 loads, or why no source is used. Remove the line afterwards.
+
+---
+
+## Prompt 5a-0: one sink per window, and a failure signal
+
+Change `TouchSource` and its use in `TouchSupport` in VASSAL (repository `/home/hardwarebob/git/vassal`), as DESIGN.md §3, §5.1 and §6 ("Which map a touch belongs to")
+specify. No touch source exists in `src/main` yet, so this is the cheapest moment.
+
+**Read first, and treat as established:**
+1. `CLAUDE.md`: Architecture hard rules, Conventions, Build and test, Workflow.
+2. `docs/touch/DESIGN.md` §3, §5.1, §5.5, §6 "Which map a touch belongs to". Check that the Status block says the changes after the security review are accepted. If it does not, stop and tell me.
+3. `docs/touch/DECISIONS.md`: "A touch belongs to a window, and a source can report failure"; "Bridge rules that DESIGN.md §6 leaves open"; "A source that stops later".
+4. `docs/touch/SECURITY_FINDINGS.md`: SEC-2 and SEC-3.
+5. `touch/api/TouchSource.java`, `touch/integration/TouchSupport.java` and `TouchGestureBridge.postRelease`; in the tests, `FakeTouchSource`, `IntegrationHarness.Source` and `TouchSupportTest`.
+
+**Work in a new git worktree** at `~/git/vassal-touch-phase5a0` on a branch `touch-phase5a0`, created from `touch-support`. Say the path at the start and in the report.
+
+**Scope (exactly this):**
+- `TouchSource`: `start(Consumer<Availability> onFailure)` and `attach(Object awtWindow, Consumer<TouchEvent> sink)`, with Javadoc for every row of §3 that changed. `TouchEvent`: Javadoc only.
+- `TouchSupport`: the window comes from the sink. Remove the guess by latest press if nothing else needs it. Keep touch ids of different windows apart: a source may use the same id in two windows.
+- Failure: `onFailure`, or an exception from `start` or `attach`, leads to the next lower available source, attached to the windows that show maps at that moment. Gestures in
+  progress are cancelled. Events that the failed source posted earlier, or still sends, are ignored. Only its first failure counts. The plan says what happens if the next source fails while it is
+  being attached.
+- The three checks of §6, at DOWN and again when a synthetic event is due. "Menu open" and "blocked by a dialog" go into `Environment`, so that tests need no display.
+- With touch off, still nothing: no listener, no service loaded.
+
+**Order (roles):** the plan fixes the signatures; I approve it. Commit stubs with the two fakes moved to the new signatures, then `test-writer`, then the implementation, then `reviewer`.
+
+**Tests** (test-writer, headless), at least:
+- two windows that overlap, same screen point, same touch id: each gesture goes to the map of the window whose sink got it;
+- a component above the map in the root pane, a menu open, a modal dialog: a finger is ignored until it lifts; a dialog that opens before a synthetic release is due drops it;
+- failure by `onFailure`, by `start` and by `attach`: the next source runs, is attached to every current window, and receives no window twice; with none left, the mouse still works;
+- late events and a second failure report from the failed source change nothing; a CANCEL alone is no failure;
+- `startThrowingFallsBackWithoutTryingALowerSource` now expects the lower source. Cite the DECISIONS.md entry in the commit.
+All other 4a, 4b and recognizer tests pass with no change but the new signatures.
+
+**Do not:** change `touch/gesture`, `Map` or any other VASSAL file; write a real source; add a dependency. Conventions, Build and test, and the review loop are those of prompt 5a.
+
+**Definition of done:** tests pass; `TouchArchitectureTest` unchanged; show that the tests can fail by removing the menu check, and separately the fallback (do not commit); SEC-2 marked fixed with
+its commit in SECURITY_FINDINGS.md, and the failure half noted in SEC-3; `reviewer` run on `touch-support..touch-phase5a0`. Merge only when I say so.
+
+**Finish with** (10 lines or fewer): worktree path, files changed, test counts, the command for the full suite, open questions for 5a.
 
 ---
 
@@ -47,7 +92,8 @@ Implement the Linux Tier 1 touch source in VASSAL (repository `/home/hardwarebob
    Tier 1 mouse bullet), §9 rows U2, U4, N3, N4, §10 Phase 5 row. Check that its Status line says approved. If it does not, stop and tell me.
 3. `docs/touch/DECISIONS.md`: "Linux touch input" (Phase 1) §1, §3 and §4; "Touch coordinates, time and the pointerEmulated flag";
    "Linux Tier 1 first"; "Threat model for the layer rules" item 4 (rules 5 and 7: this phase reviews them); "N1 result"; "Drag seam";
-   "Bridge rules that DESIGN.md §6 leaves open" (rules 2, 3, 6, 7, 8, 16 rely on how Tier 1 behaves); "A source that stops later".
+   "Bridge rules that DESIGN.md §6 leaves open" (rules 2, 3, 8, 16 rely on how Tier 1 behaves; 6, 7 and 15 were replaced);
+   "A touch source sees only VASSAL's windows"; "A touch belongs to a window". In DESIGN.md also §5.5.
 4. `docs/touch/FOLLOWUPS.md`: "Phase 4b", the list "For Phase 5", and the 4b review list.
 Read the `touch.api` signatures and Javadoc. In `touch.integration`, read only `TouchSupport.route`, `enter`, `leave` and `loadSources`: they
 are the caller of this source. Do not change them. Do not explore the map, drag or zoom code.
@@ -60,7 +106,7 @@ are the caller of this source. Do not change them. Do not explore the map, drag 
   `Component.dispatchEventImpl` calls these listeners *before* the component's own (Component.java:4902).
   "Bridge rules" 2 and 7 say that the source hears a release as a listener on the view, after the real one is handled. With an
   `AWTEventListener` the order still holds, but for another reason: integration re-posts with `invokeLater`, so the gesture runs after the whole AWT
-  event. Integration ignores a finger that lands on no map view (rule 7), so events from toolbars do no harm.
+  event. Integration ignores a finger that lands on no map view (DESIGN.md §6), so events from toolbars do no harm.
 - Swing drag-and-drop has no "drag started" notification for a `DragSource`: there are only `DragSourceListener` (`dragEnter` to
   `dragDropEnd`) and `DragSourceMotionListener`. During a drag the X11 drag loop takes the motion and the release (`XDragSourceContextPeer.doProcessEvent`).
   VASSAL uses `DragSource.getDefaultDragSource()` (Map.java:980). `dragDropEnd` also comes for a finger on XWayland (`success=false`,
@@ -77,6 +123,7 @@ Say the worktree path at the start and in the final report.
   - Button-1 PRESSED, DRAGGED and RELEASED become DOWN, MOVE and UP for touch id 0, `pointerEmulated = true`, position from `getXOnScreen/getYOnScreen`.
     Everything else (other buttons, MOVED, WHEEL, CLICKED, events in windows that are not attached) gives no event.
   - It never consumes or changes a mouse event, and never posts one.
+  - Each event goes to the sink of the attached window that its component is in. It listens for mouse and mouse-motion events only, never key events (§5.5; SEC-8).
   - `start`, `attach`, `detach`, `stop` as in the `TouchSource` Javadoc: listeners exist only between `start` and `stop`; `stop` is idempotent
     and sends CANCEL if the finger is down. `detach` of the window the finger is in must also not leave a finger down.
 - `platform/awt/`: only if a helper is really shared (for example the toolkit check, which 5c needs too). No empty package, and no class
@@ -169,8 +216,9 @@ Write a small JNA probe that shows whether, and how, Java can receive XI2 touch 
 decision. This is a spike: no VASSAL code, no change under `vassal-app/`.
 
 **Read first, and treat as established:**
-1. `docs/touch/DESIGN.md` §5.2 (Tier 2), §6 (the two modes, the drag-and-drop risk with N2), §9 rows U1, U4, N2.
-2. `docs/touch/DECISIONS.md`: "Linux touch input" (Phase 1) §2, §3 and "Still unknown"; "N1 result"; "Drag seam"; "Bridge rules" 2, 7 and 15.
+1. `docs/touch/DESIGN.md` §5.2 (Tier 2), §5.5, §6 (the two modes, the drag-and-drop risk with N2), §9 rows U1, U4, N2, N10.
+2. `docs/touch/DECISIONS.md`: "Linux touch input" (Phase 1) §2, §3 and "Still unknown"; "N1 result"; "Drag seam"; "Bridge rules" 2; "A touch source sees only VASSAL's
+   windows"; "Tier 2 ships only if fingers keep working outside the map".
 3. `~/IdeaProjects/touch-spike/`: `PROTOCOL.md`, `TouchSpike.java`, `run-step.sh`, `capture-x11.sh`. Extend these; do not start again. Do not read the raw logs whole.
 4. JogAmp NEWT, a working XI2 touch client for Java (C, mostly BSD 2-clause; DECISIONS.md, "Build or reuse"). Read only these two parts, under
    `https://github.com/sgothel/jogl/blob/81433daefcba76fe56d19fa008c675e9d2cc44b4/src/newt/native/`:
@@ -186,10 +234,14 @@ for `Native.getWindowID` before you design the probe. Cite what you rely on. Put
 `RawTouch*` on the **root** window, and Java still got the emulated pointer stream in the same takes, on Xorg and on XWayland. So selecting on
 the root can coexist with emulation (mode A). Whether selecting on the *Java window* does is U1, open. The root way has its own questions:
 touches from the whole screen, whether a second client can select at the same time, and whether it causes the 150 ms delay (U2; see 5a's result).
+**Only W can ship** (DESIGN.md §5.5, SEC-1): a source may see nothing but VASSAL's own windows. **R** and **RAW** are in the probe for measuring only, to explain what W does.
+Do not propose them as the variant for 5c. If W does not work, or only without emulation, stop and give me the three choices of the DECISIONS.md entry "A touch source sees only VASSAL's windows".
 
 **Probe** (in `~/IdeaProjects/touch-spike/`, its own `XiProbe.java`; JNA jar by version, not copied into the VASSAL repository):
 - It opens its **own** X display connection on its own thread. It never touches AWT's connection. An X error handler logs `BadAccess` and the like and never exits.
   Note that `XSetErrorHandler` is global to the process and AWT installs its own: say how the probe avoids breaking it, because Tier 2 will need the same answer.
+  Tier 2 may not replace the handler at all (§5.5), so also test the way without one: `XISelectEvents`, `XSync`, then `XIGetSelectedEvents` shows whether the selection was granted.
+  Find out too how the process survives a lost connection, because Xlib ends the process by default.
 - Variants, chosen by argument: **W** `XI_Touch*` on the Java window (log the window id from `Native.getWindowID`, and whether events arrive there or on
   a child window); **R** `XI_Touch*` on the root; **RAW** `XI_RawTouch*` on the root (note which coordinates it carries); **none** as the baseline.
 - One log with one clock: every XI2 touch event (id, root x and y, `emulating` flag, server time, `nanoTime` on receipt) and every AWT mouse event.
@@ -202,11 +254,13 @@ touches from the whole screen, whether a second client can select at the same ti
 |---|---|---|
 | Q1 | Does the selection succeed? Do all fingers arrive? | whether Tier 2 is possible |
 | Q2 | Do AWT PRESSED, DRAGGED and RELEASED still come, once each? | mode A or mode B (U1) |
-| Q3 | Which comes first, XI2 `TouchBegin` or AWT PRESSED, `TouchEnd` or RELEASED, and by how much? | "Bridge rules" 2 and 15; whether the drag seam can know the finger in time |
+| Q3 | Which comes first, XI2 `TouchBegin` or AWT PRESSED, `TouchEnd` or RELEASED, and by how much? | "Bridge rules" 2 (SEC-7); whether the drag seam can know the finger in time |
 | Q4 | Second finger at about 0, 100 and 300 ms, during a DnD: does the drag go on, end or hang? | N2 |
 | Q5 | Is a mouse press told apart (no XI2 touch event before it)? | the XWayland drag seam |
 | Q6 | At 150%, and once with `-Dsun.java2d.uiScale=2`: XI2 root against `getXOnScreen` | the coordinate conversion (U4) |
 | Q7 | Does the variant add delay on Xorg against **none**? | which variant is usable |
+| Q8 | With **W**, do a button, a menu item, a text field and a scroll bar beside the map still react to a finger? | the exit condition for Tier 2 (N10, SEC-3) |
+| Q9 | Does `XIGetSelectedEvents` show a refused selection without an error handler? | the native-code rules (§5.5, SEC-4) |
 
 **Steps:** plan first (the probe design and the run list); I approve. Write the probe and a run script like `run-step.sh`. Check yourself only that it compiles, starts,
 selects and stops without an X error; there is no finger in this session. Then **stop and hand me a numbered run list** (keep it under 30 minutes: group the runs by
@@ -214,15 +268,15 @@ session, so I log out once) with the exact commands. I run it and tell you when 
 line per run, not by hand.
 
 **Output:**
-- A DECISIONS.md entry `## <date>: XI2 beside AWT: which selection, which mode (Phase 5)` with the evidence table, the variant chosen, mode A or B, the event order, the
+- A DECISIONS.md entry `## <date>: XI2 beside AWT: which selection, which mode (Phase 5)` with the evidence table, whether W works, mode A or B, the event order, the
   N2 result, the preconditions, and what stays unknown. If no variant works, it says that Tier 2 is dropped and why.
-- DESIGN.md §9 rows U1, U4, N2 and §5.2 Tier 2, amended where the evidence says so (I approve). TouchSpike logs stay outside the repository.
+- DESIGN.md §9 rows U1, U4, N2, N10 and §5.2 Tier 2, §5.5, amended where the evidence says so (I approve). TouchSpike logs stay outside the repository.
 - This file: update prompt 5c to match, above all the lines marked **[5b]**. Commit the docs on a branch `touch-phase5b` in a worktree `~/git/vassal-touch-phase5b`.
 
 **Do not:** add JNA to VASSAL's poms; guess hardware behaviour; pick mode B as "probably fine" (it means building synthetic tap and drag in integration, a
 phase step of its own that I decide on).
 
-**Finish with** (15 lines or fewer): answers to Q1 to Q7 in one line each, the decision, what changed in 5c, and open questions.
+**Finish with** (15 lines or fewer): answers to Q1 to Q9 in one line each, the decision, what changed in 5c, and open questions.
 
 ---
 
@@ -242,17 +296,16 @@ and Windows", "Replay test of the Phase 1 captures", DESIGN.md §8 and §9 rows 
   a thin JNA binding (package-private interface, one native implementation) and a pure translator from XI2 events to `TouchEvent`.
   - `probe()`: XToolkit, JNA loads, XI 2.2 or later, a direct touch device exists. A missing library is `NATIVE_LIBRARY_MISSING`, no device is `NO_TOUCH_DEVICE`. It leaves
     no connection, thread or selection behind, and catches `LinkageError` itself.
-  - The variant from 5b **[5b: W, R or RAW]**, on its own display connection and one daemon thread. The thread ends on `stop`, also while it waits for an event.
+  - A touch selection on the attached windows only (variant W of 5b; never the root window or raw events, §5.5), on its own display connection and one daemon thread. The thread ends on `stop`, also while it waits for an event.
   - Each `TouchEvent` carries every finger that is down; the `emulating` touch has `pointerEmulated = true` **[5b: mode A; mode B is not in this prompt]**. Touches outside the
     attached windows give no event. Server time is mapped onto the `nanoTime` base; say how, and what happens when the 32-bit server time wraps.
-  - An X error, a lost connection or a lost window ends in CANCEL and a clean stop. It never ends the JVM, and never replaces AWT's X error handler for good.
+  - An X error, a lost connection or a lost window ends in CANCEL and a clean stop. It never ends the JVM, and never replaces AWT's X error handler (§5.5).
+  - Every callback given to JNA is held by a strong reference until it is unhooked, and no exception leaves it.
 - **JNA** (`net.java.dev.jna:jna`) in `vassal-app/pom.xml`, runtime scope as DESIGN.md §8 says or compile scope if the code needs it. Look up the current version; do not
   take one from memory. The DECISIONS.md entry records the version, licence, the `libjnidispatch` platforms and the size it adds to the release, that it is loaded only when touch is
   on, what it means for the `jdeps`/`jlink` step (Makefile:123-125), and what newer JDKs do (from JDK 24 on, native access without `--enable-native-access` prints a warning).
-- **Integration changes this source needs.** Each is a DECISIONS.md entry that I approve with the plan, before any code:
-  - a Tier 2 that fails to start falls back to Tier 1 (today it falls back to nothing: "A source that stops later");
-  - a stop signal in `TouchSource`, or a reason why not. It is an api change, so every implementation and fake changes with it;
-  - order of XI2 events and AWT releases: drop or wait ("Bridge rules" 2), and overlapping windows (rule 15) **[5b: Q3]**;
+- **Integration changes this source needs** (the fallback to Tier 1 and the failure signal are done in 5a-0). Each is a DECISIONS.md entry that I approve with the plan, before any code:
+  - order of XI2 events and AWT releases: drop or wait ("Bridge rules" 2; SEC-7) **[5b: Q3]**;
   - a second finger during a piece drag or band-select: the §6 rule under N2 (pan and pinch start only if the second finger lands before the first passed the drag threshold), or
     better if 5b found a way **[5b: Q4]**;
   - the drag seam for XWayland ("Drag seam", Design for later): in this prompt only if 5b's Q3 and Q5 both allow it. Otherwise it stays open. It changes `Map.addTo`, so the 4a
@@ -270,6 +323,7 @@ and Windows", "Replay test of the Phase 1 captures", DESIGN.md §8 and §9 rows 
 `jna-platform` unless the plan shows why `jna` is not enough. Otherwise the "Do not", Conventions, and Build and test sections of prompt 5a apply.
 
 **Definition of done:** as in 5a, plus:
+- the `security-reviewer` agent has run on `diff touch-phase5c`, its findings are in SECURITY_FINDINGS.md, and SEC-1, SEC-3, SEC-4 and SEC-6 are fixed or accepted by me;
 - on a machine without `libXi` or without a touch device, VASSAL falls back to Tier 1 with one log line and no stack trace on the console (test with a fake binding);
 - `make`-style packaging still works: ask me to run the release packaging for Linux once, and say which files to check for JNA.
 

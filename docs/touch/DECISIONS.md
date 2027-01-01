@@ -484,6 +484,7 @@ path and `performDrop` (MM/PieceMover.java:1367-1371, 1401).
 **Depends on:** DESIGN.md §3 and §6; TEST_BASELINE "Phase 4a characterisation tests"; 2026-12-30 Pinch keeps the map point under the
 fingers (Phase 4)
 **Decision:**
+(Rules 6, 7 and 15 were replaced on 2027-01-01 by "A touch belongs to a window, and a source can report failure".)
 1. Kinds of synthetic event: only a `MOUSE_RELEASED` with `clickCount=2`, button 1, or with `popupTrigger=true`, button 3, `clickCount=1`.
    Never a main-button release with `clickCount=1`, because `PieceMover` drops on it even without a press (`releaseWithoutPressDrops`).
 2. Order: the real release must be handled completely before the synthetic one. Otherwise the synthetic release resolves an open band-select
@@ -529,6 +530,7 @@ release goes to it, as `Map` dispatch does with every event.
 
 **Phase:** 4 (VASSAL integration)
 **Depends on:** DESIGN.md §5.1, last bullet; §3 `TouchSource`
+**Replaced in part** on 2027-01-01 by "A touch belongs to a window, and a source can report failure": there is now a failure signal, and a lower source is tried.
 **Decision:** §5.1 asks for the fallback, with reason `FAILED`, when a source sends CANCEL and stops. The api has no signal for "stopped",
 and a CANCEL alone is routine. So 4b treats every CANCEL alike: gestures end, pending work is dropped, and later events still work.
 It cannot log `FAILED` in this case. When `probe` or `start` throws, it does. If `start` throws, no lower source is tried, because §5.1
@@ -559,3 +561,42 @@ None of these projects was seen to solve that, so a library would not save the h
 **Preconditions:** before any code is copied after all, check its licence against VASSAL's LGPL and write a new entry. FastTouch
 without a licence file is for reading only.
 **Look again if:** 5b shows that JNA cannot do the XI2 selection, or a maintained Swing touch library appears.
+
+## 2027-01-01: A touch source sees only VASSAL's windows, and rules for native code (Phase 5)
+
+**Status:** accepted by the human, 2027-01-01. **Phase:** 5 (platform adapters). **Settles:** SEC-1, SEC-4
+**Depends on:** 2026-12-12 Linux touch input (Phase 1); 2026-12-29 JNA deferred to Linux Tier 2 and Windows (Phase 2)
+**Decision:** DESIGN.md §5.5. A source reports touches only for attached windows, and takes in nothing from outside VASSAL's own windows. Root-window and raw XI2
+selections, `/dev/input`, global hooks and event taps are out. If the limited way fails, the source is not available. Native code on X11 runs on its own connection
+and thread; on every OS it changes nothing process-wide, holds its callbacks, and undoes everything.
+**Why:** X11 sends raw events to the root windows at all times, also while another client holds a grab (XI2 protocol). VASSAL would then receive touches meant for other
+programs, for example an on-screen keyboard. A player who turns touch on for a map does not expect that, and filtering afterwards is a promise nobody can check.
+**Cost, known in advance:** the Phase 1 evidence for mode A comes from a client that selected on the root. With the window only, 5b may find that the emulated mouse events
+stop (mode B, or no Tier 2), or that no touch arrives. Then it comes back to the human with three choices: build mode B; allow a narrow exception, for example raw events
+only while a finger is already down in a VASSAL window; or drop Tier 2, which leaves Linux with one finger and no pan or pinch.
+**Not enforced by a test:** ArchUnit cannot see native selections. One sink per window (next entry) helps, because a touch from elsewhere has nowhere to go.
+
+## 2027-01-01: A touch belongs to a window, and a source can report failure (Phase 5)
+
+**Status:** accepted by the human, 2027-01-01. **Phase:** 5 (platform adapters), to be built before 5a. **Settles:** SEC-2 and the failure half of SEC-3
+**Depends on:** 2026-12-31 Bridge rules that DESIGN.md §6 leaves open (Phase 4); 2026-12-31 A source that stops later looks like a routine CANCEL (Phase 4)
+**Decision:**
+1. `start(Consumer<Availability> onFailure)` and `attach(Object awtWindow, Consumer<TouchEvent> sink)` replace `start(sink)` and `attach(window)`. `TouchEvent` and the gesture layer do not change.
+2. A failed source is stopped, and the available source with the next lower priority takes over (DESIGN.md §5.1).
+3. A finger is ignored if something lies above the map, a menu is open or a modal dialog blocks the window (DESIGN.md §6, "Which map a touch belongs to").
+**Replaces:** "Bridge rules" 6 (search from the root pane, not the map's pane), 7 and 15 (the source names the window; the latest real press no longer decides); and in "A source that stops later",
+the lines "If `start` throws, no lower source is tried" and "the api has no signal for stopped". Its precondition "the mouse behaves as today after such a stop, because
+integration never takes an event away" holds for integration only: a native source can take events away while it runs (next entry).
+**Why a sink per window, not a window field in `TouchEvent`:** the recognizer reads `TouchEvent` and has no use for a window, and a source cannot forget to fill it in.
+**Why now:** only test code implements `TouchSource` today (`FakeTouchSource` and `IntegrationHarness.Source`). After 5a, Tier 1 and its tests would change too.
+**Preconditions:** the OS delivers a touch to the window the user sees at that point. An api change, so `startThrowingFallsBackWithoutTryingALowerSource` changes with this entry as its reason.
+
+## 2027-01-01: Tier 2 ships only if fingers keep working outside the map (Phase 5)
+
+**Status:** accepted by the human, 2027-01-01. **Phase:** 5 (platform adapters). **Settles:** the other half of SEC-3
+**Depends on:** the two entries above; DESIGN.md §9 U1 and N10
+**Decision:** with Tier 2 on, a finger must still work as a mouse on every component that is not a map. 5b measures it (N10). If it does not, Tier 2 does not ship in that form, and
+there is no option to turn it on anyway.
+**Why:** the XI2 protocol delivers a touch to a window as a touch if a client selected touch there, and as a pointer event only otherwise. Integration ignores fingers that are not on
+a map, so toolbars, chat and menus could stop answering to fingers. That would make touch worse than having it off.
+**Look again if:** mode B is built for the whole window and not only for the map.

@@ -6,6 +6,8 @@ model in §2), the new rule 9, the §4 row "Down, LongPressed | UP beyond slop" 
 After Phase 4a (2026-12-30, accepted by the human): §6 the pinch row (centring, DECISIONS "Pinch keeps the map point under the fingers") and
 the N1 result; §9 rows N1, N6 and N9 answered.
 For Phase 4b (2026-12-31, accepted by the human with the 4b plan): §5.1 last bullet, and §6 the bridge rules and the drag seam, each a pointer to its DECISIONS.md entry; §6 the long press on empty space, corrected.
+After the security review (2027-01-01, accepted by the human; SECURITY_FINDINGS.md SEC-1 to SEC-4, and three DECISIONS.md entries of that date): §2 threat
+model, §3 `TouchSource` and three table rows, §5.1 last bullet and the Tier 2 row, §5.2 Tier 2, the new §5.5, §6 "Which map a touch belongs to", §9 row N10, §10 row 5.
 Sources: `CLAUDE.md`, `DECISIONS.md` (Phase 1 entry 2026-12-12 and the Phase 2 entries), `CODEBASE_MAP.md` (CM),
 `TEST_BASELINE.md` (TB). Abbreviations: M = `vassal-app/src/main/java/VASSAL`, MM = `M/build/module/map`,
 T = `vassal-app/src/test/java/VASSAL`. **UNVERIFIED** marks a claim that no test or hardware run has checked yet.
@@ -49,7 +51,8 @@ That line is the only file outside the new adapter package that a new OS touches
 
 **Threat model:** the rules catch accidental or convenient misuse by an honest contributor, not a deliberate bypass; code review catches
 that. A ban is added for a class such a contributor might plausibly use. Known routes left open on purpose are listed in DECISIONS.md
-(entry "Threat model for the layer rules").
+(entry "Threat model for the layer rules"). This is not a security threat model: what a source may see and do to the process is in §5.5, and security
+reviews are the job of the `security-reviewer` agent, with results in SECURITY_FINDINGS.md.
 
 **A failing rule means the change is wrong, not the test.** A rule may only change through a new DECISIONS.md entry.
 
@@ -67,7 +70,8 @@ public record TouchPoint(int id, double x, double y, boolean pointerEmulated) { 
 public record TouchEvent(Type type, int changedId, List<TouchPoint> points, long timeNanos) {
   public enum Type { DOWN, MOVE, UP, CANCEL }
   // Compact constructor: points = List.copyOf(points); changedId must be in points (for UP, with its last position).
-  // CANCEL: every active touch is cancelled (window lost, OS took over the touch); changedId = -1.
+  // All points belong to the window whose sink gets the event (see attach).
+  // CANCEL: every active touch of that window is cancelled (window lost, OS took over the touch); changedId = -1.
 }
 
 public sealed interface Gesture {
@@ -97,10 +101,11 @@ public interface TouchSource {
   String id();                          // for example "linux-emulated", "linux-xi2"
   int priority();                       // higher wins among available sources
   Availability probe();                 // cheap, no side effects, any thread
-  void start(Consumer<TouchEvent> sink); // IllegalStateException if probe() is not available
-  void attach(Object awtWindow);        // a java.awt.Window that shows a map; may be called for several windows
-  void detach(Object awtWindow);
-  void stop();                          // idempotent; sends CANCEL if touches are active
+  void start(Consumer<Availability> onFailure); // IllegalStateException if probe() is not available
+  void attach(Object awtWindow, Consumer<TouchEvent> sink); // a java.awt.Window that shows a map; sink gets only touches that the OS
+                                        // delivered to that window; may be called for several windows
+  void detach(Object awtWindow);        // sends CANCEL to that window's sink if it has active touches
+  void stop();                          // idempotent; like detach for every window
 }
 ```
 
@@ -112,8 +117,10 @@ public interface TouchSource {
 | Time | `long timeNanos` on the `System.nanoTime()` base; the source stamps on receipt if it cannot map the native clock | The recognizer never reads a clock (§4). Swing timers in integration use the same base. |
 | Touch id | `int`, unique while that finger is down, may be reused afterwards | XI2 and Windows both give per-contact ids (Windows: **UNVERIFIED**). |
 | `pointerEmulated` | Per point: the OS already sent this touch to Swing as mouse events | This is the rule that stops double handling (§6). |
-| Threading | The source calls `sink` on any thread. Integration always re-posts with `SwingUtilities.invokeLater`. The recognizer and `GestureHandler` run only on the EDT. | One thread for recognizer state, timers and VASSAL calls; always posting keeps event order. |
-| Lifecycle | `probe` -> `start(sink)` -> `attach(window)` per map window -> `detach` -> `stop` | Maps can live in their own windows; integration attaches when a map view gets a window (HierarchyListener). |
+| Threading | The source calls a `sink` or `onFailure` on any thread. Integration always re-posts with `SwingUtilities.invokeLater`. The recognizer and `GestureHandler` run only on the EDT. | One thread for recognizer state, timers and VASSAL calls; always posting keeps event order. |
+| Lifecycle | `probe` -> `start(onFailure)` -> `attach(window, sink)` per map window -> `detach` -> `stop` | Maps can live in their own windows; integration attaches when a map view gets a window (HierarchyListener). |
+| Which window | One sink per attached window. A touch belongs to the window that the OS delivered it to, from DOWN to UP; `points` holds only that window's touches | Integration need not guess which of several overlapping windows was touched (SEC-2), and a source has nowhere to send a touch from outside VASSAL (SEC-1). |
+| Failure after `start` | The source calls `onFailure` at most once, with `available = false`, a reason and a detail. Before that it sends CANCEL where touches are active; after it, nothing more. Covers a failed `attach`: one window that cannot be attached fails the whole source | Otherwise touch is dead without a word, because a source with a lower priority is never tried (SEC-3). An exception from `start` or `attach` counts as the same failure. |
 | Window type | `Object`, documented as `java.awt.Window` | api may use only core Java (rule 1); platform casts. |
 | Unavailable | `probe()` returns `Availability.no(reason, detail)`. `Reason` is an enum, so integration turns it into a translated message; `detail` goes to the log only. | Platform cannot use VASSAL's `Resources` (rule 3). |
 
@@ -195,12 +202,14 @@ spans and deltas stay finite (real screens are far from that limit; DECISIONS.md
 - Call `probe()` on every source. Pick the available one with the highest `priority()`; ties go to the lower `id()`.
 - None available: integration logs each `id`, `reason` and `detail`, shows one message (§7), and installs nothing.
   VASSAL keeps today's mouse behaviour exactly.
-- `start` throws, or the source later sends CANCEL and stops: same fallback, with reason `FAILED`.
-  A later stop cannot be told from a routine CANCEL, so it is not logged (DECISIONS "A source that stops later looks like a routine CANCEL").
+- The source fails: `start` or `attach` throws, or the source calls `onFailure` (§3). Integration logs the `id`, reason and detail, calls `stop()`, ignores
+  whatever that source still sends, and starts the available source with the next lower priority on the windows that show maps now. A source that
+  failed is not tried again before VASSAL restarts. With none left, VASSAL keeps today's mouse behaviour.
+  A CANCEL alone is routine and never counts as a failure.
 
 | Source | Package | Priority | `probe()` is available when |
 |---|---|---|---|
-| Linux Tier 2, XI2 | `platform.linux` | 200 | Phase 5: XToolkit, JNA loads, an XI2.2 touch device exists, and selecting touch on the window works (Phase 1 unknown 1) |
+| Linux Tier 2, XI2 | `platform.linux` | 200 | Phase 5: XToolkit, JNA loads and an XI2.2 touch device exists. `probe()` has no window, so a selection that is refused shows only in `attach`, as a failure (§3) |
 | Windows | `platform.windows` | 200 | Designed after the Windows spike (§5.3) |
 | Linux Tier 1, emulated pointer | `platform.linux` (uses `platform.awt`) | 100 | The toolkit class is `sun.awt.X11.XToolkit` |
 | none on WLToolkit | (every Linux source) | | never: `UNSUPPORTED_TOOLKIT` when the toolkit class is `sun.awt.wl.WLToolkit` |
@@ -218,7 +227,9 @@ It cannot tell a finger from a mouse (**UNVERIFIED** whether any `MouseEvent` fi
 **Tier 2, second:** `LinuxXi2Source` selects XI2.2 `TouchBegin/Update/End` on the map window through JNA.
 It marks the touch that XI2 flags as `emulating` with `pointerEmulated = true` and every other touch with `false`.
 The window id comes from JNA (`Native.getWindowID`, **UNVERIFIED** with XToolkit). Root coordinates map 1:1 to logical
-pixels at scale 1.0 (Phase 1). Design detail waits for Phase 1 unknown 1: if taking touch ownership stops the core-pointer
+pixels at scale 1.0 (Phase 1). It selects on that window only, never on the root window and never raw events (§5.5). **Consequence:** the only evidence for mode A so far comes from a
+client that selected on the root window (Phase 1), so whether mode A works with this rule is open (U1, N10).
+Design detail waits for Phase 1 unknown 1: if taking touch ownership stops the core-pointer
 emulation, Tier 2 marks all touches `false` and integration synthesises the tap and drag mouse events too (§6, mode B).
 
 ### 5.3 Windows: every claim UNVERIFIED
@@ -241,6 +252,31 @@ Phase 1: JBR 25.0.4.1's WLToolkit has no `wl_touch` code, and Java received no t
 Every Linux source's `probe()` returns `no(UNSUPPORTED_TOOLKIT, "WLToolkit has no wl_touch support")`. VASSAL keeps mouse
 behaviour. The user sees (§7): "Touch input is not available with the Wayland toolkit. Start VASSAL without
 -Dawt.toolkit.name=WLToolkit to use touch." Re-check on each JBR update (Phase 1 unknown 3).
+
+### 5.5 Rules for every source: what it may see, and native code
+
+ArchUnit cannot check these rules. Code review and a `security-reviewer` run on the diff of each native source do.
+
+**What a source may see** (SEC-1)
+1. It reports touches only for attached windows, and the OS gives it no input from outside VASSAL's own windows. It may not take in the whole screen and filter afterwards.
+   An AWT listener meets this, because AWT gets events only for this program's windows.
+2. So not: XI2 selections or raw events on the root window, touch or pointer grabs on windows that are not VASSAL's, `/dev/input`, global Windows hooks, macOS
+   event taps or global event monitors. Never keyboard events. Nothing that needs root, a device group, elevation or a privacy permission.
+3. If the limited interface does not work, the source is not available, or it fails (§3). It never falls back to a wider one.
+4. Coordinates are never logged at a level that is on by default.
+
+Only a new DECISIONS.md entry that the human accepts can allow an exception. Measuring tools outside the repository are not covered.
+
+**Native code** (SEC-4; applies to JNA)
+1. A source uses its own connection to the OS where there is one (X11: its own `Display`). One daemon thread makes every call on it. It never uses AWT's.
+   Windows has no such connection, and a window can be hooked only from the thread that owns it, so its design sets its own thread rule (SEC-5).
+2. It changes no state that belongs to the whole process. AWT owns the X error handler, so a source does not replace it. It finds a refused
+   selection by reading it back: `XISelectEvents`, `XSync`, then `XIGetSelectedEvents`, which returns this client's own masks (**UNVERIFIED** in practice, 5b).
+3. Every callback given to native code is held by a strong reference until after it is unhooked. No exception leaves a callback: it is caught, and the source fails.
+4. `detach` and `stop` undo everything in reverse order, and also work if the native window is already gone. `stop` ends the thread within a time limit, also while it waits
+   for an event. Both hold as long as the OS call itself returns.
+5. A lost connection or a native error ends in `onFailure`, never in the end of the JVM. For X11 that needs an answer to Xlib's default of ending the process when a
+   connection is lost (**UNVERIFIED**, 5b).
 
 ## 6. Integration with VASSAL
 
@@ -267,6 +303,15 @@ Mode B, `false`: the bridge also synthesises tap and drag. Mode B is built only 
 
 **Rules this table leaves open** (the order of real and synthetic releases, movement during a long press, finding the map and the window,
 `PrivateMap`, pan and zoom limits) are in DECISIONS "Bridge rules that DESIGN.md §6 leaves open".
+
+**Which map a touch belongs to** (SEC-2). The source names the window (§3). Within it, a finger belongs to a map only if, when its DOWN is handled:
+1. the map view is the deepest component at the point, searched from the window's **root pane**, not from the map's own layered pane. So a popup, a visible glass pane or anything else
+   drawn above the map in that window hides it;
+2. no menu is open (`MenuSelectionManager.defaultManager().getSelectedPath()` is empty). This covers popups that have a window of their own;
+3. no modal dialog blocks the window. Swing has no public method for that, so integration is strict: any showing modal dialog counts, except the window itself and its owners.
+
+Otherwise the finger is ignored until it lifts. Checks 1 to 3 run again when a synthetic event is due, and if one fails, the event is dropped.
+Precondition for 2: the DOWN is handled before the release that closes the menu.
 
 **Drag-and-drop risk (explicit).**
 
@@ -328,6 +373,7 @@ U1 to U6 are the Phase 1 "Still unknown" list. N1 to N9 are new. "HW" means it n
 | N7 | Several map windows, and docked maps: attach per window | 4 | no | integration test with two `Map` instances |
 | N8 | Pinch flicker from `setZoomFactor` followed by `centerAt` | 4 (fake), 5 | partly | visual check on hardware |
 | N9 | `PrivateMap` and its listener gating with touch synthetic events | 4 | no | test with a `PrivateMap` that is not set up. **Answered by 4a:** `PrivateMap` builds headless; one that is not set up passes no mouse listener to its view (`PrivateMapListenerGateTest`) |
+| N10 | With a touch selection on VASSAL's window only, do emulated mouse events still reach every component that is not a map (toolbars, chat, menus, dialogs)? **Exit condition for Tier 2:** if not, it does not ship in that form | 5b | yes | probe variant W: tap a button, a menu item, a text field and a scroll bar; the AWT log of each, against the run without a selection |
 
 ## 10. Phase plan (Phases 3 to 6)
 
@@ -335,7 +381,7 @@ U1 to U6 are the Phase 1 "Still unknown" list. N1 to N9 are new. "HW" means it n
 |---|---|---|---|
 | 3 | `VASSAL.touch.api` types, `GestureRecognizer`, `GestureConfig`, `FakeTouchSource` (test), ArchUnit dependency and `TouchArchitectureTest` | `GestureRecognizerTest` (one test per §4 row, cancel and second-finger cases) and `TouchArchitectureTest` pass; `./mvnw -q compile` passes with Checkstyle and PMD | **None.** Pure Java, no VASSAL code changed. |
 | 4 | 4a characterisation tests (below), then `TouchSupport`, `TouchGestureBridge`, the `touchEnabled` key (default off), the `Map.addTo` hook, mode A | 4a tests pass on unchanged code first; then bridge tests drive a headless `new Map()` with `FakeTouchSource` for every §6 row; with touch off every 4a test still passes unchanged | Yes, gaps 1 to 4 plus part of gap 5 |
-| 5 | Linux Tier 1 source, then Tier 2 (XI2, JNA) if U1 allows it; Windows after its spike. Order change against CLAUDE.md ("Windows adapter, then Linux adapter"), because the Windows spike has not run. | Unit tests: Mockito `MouseEvent`s into Tier 1 give the expected `TouchEvent`s; selection and fallback tests with fake sources; hardware hand-back checklist (§9) signed off | **None.** Adapters import no VASSAL code (rules 3 and 6), so they cannot change VASSAL behaviour. |
+| 5 | First the api change of §3 and its use in integration (prompt 5a-0). Linux Tier 1 source, then Tier 2 (XI2, JNA) if U1 allows it; Windows after its spike. Order change against CLAUDE.md ("Windows adapter, then Linux adapter"), because the Windows spike has not run. | Unit tests: Mockito `MouseEvent`s into Tier 1 give the expected `TouchEvent`s; selection and fallback tests with fake sources; hardware hand-back checklist (§9) signed off | **None.** Adapters import no VASSAL code (rules 3 and 6), so they cannot change VASSAL behaviour. |
 | 6 | Preference UI, labels, unavailable messages, threshold prefs, docs | Prefs test: configurers registered on General tab, default `false`; toggling starts/stops a fake source; message text has no contractions | **None.** Preferences and UX only, covered by its own tests. |
 
 **Phase 4, step 1: characterisation tests for TB gaps 1 to 4** (TB §3.2), headless, on unchanged VASSAL code, before
