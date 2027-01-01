@@ -81,8 +81,6 @@ For Phase 5:
       long press and open a menu.
 - [ ] Tier 2: a synthetic release is dropped while a real button is down (DECISIONS "Bridge rules", 2). If XI2 events often overtake the
       AWT release, menus and double taps get lost; decide whether to wait for the release instead.
-- [ ] Tier 2: overlapping map windows with no real press yet use the window attached first (DECISIONS "Bridge rules", 15).
-- [ ] A failed Tier 2 does not fall back to Tier 1, and a source cannot say that it stopped (DECISIONS "A source that stops later").
 - [ ] The drag seam (DECISIONS "Drag seam") and N2, a started drag when the second finger lands, are not handled.
 
 Other:
