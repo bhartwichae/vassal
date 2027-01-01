@@ -654,6 +654,7 @@ two differences in `Toolkit` and `Component` that do not change what they do.
 **Decision:** accepted for Tier 1. A press beside an open menu closes it (`BasicPopupMenuUI.MouseGrabber`) before integration checks the DOWN. On Xorg a quick tap on a menu item can do
 so too, because press and release arrive together at lift. So check 2 may pass. A single tap does nothing extra; a hold opens the menu of the piece there, or on empty space centres a map with a `MapCenterer`,
 as a right-click does; two quick taps can expand a stack.
+**Correction (hardware, 2027-01-01):** on Linux a hold that closes a menu opens none. Its release is lost, so the long press has no END ("Tier 1 on hardware", 4 and 5). The user holds again.
 **Why:** each effect only adds to the mouse's, and no piece moves. A fix belongs in integration (FOLLOWUPS.md).
 **Look again if:** hardware step 10 of 5a shows more than this, or in 5b, where XI2 events can arrive in another order.
 
@@ -679,9 +680,11 @@ in the error log. Touch off (Xorg only) is as before. Step 5 (Action Button menu
 3. **N3:** no `MouseEvent` field tells a finger from a mouse, but the events just before the PRESSED do in the spike logs. Xorg: a button-1 DRAGGED comes first in 27 of 27 finger presses.
    XWayland: a MOVED to the same point comes less than 3 ms before in 24 of 24. The mouse did neither, but it was logged only once per session, so this is a candidate for the drag seam, not
    proof: a mouse pressed while it moves may look the same on XWayland.
-4. **Menu after choosing an item:** the next hold opened a menu in three of three tries in both sessions.
+4. **Menu after choosing an item:** the next hold opened a menu in three of three tries in both sessions (human, in chat). A hold on the next piece **while the menu is still open** only closes the
+   menu and selects that piece (step 10c, both sessions; the first report of step 3 on Xorg was most likely the same). So holding piece after piece opens a menu every second time.
 5. **Step 10b, open menu, tap beside it, hold a piece, choose an item: the command is not applied** ("Disorganized" in the module), in both sessions. With the mouse it is.
-   **Cause:** the finger's RELEASED is lost when its PRESSED closes a menu. Seen on hardware with `MenuSpike` (touch-spike, human, 2027-01-01): 6 of 6 presses on XWayland, and on Xorg 5 of 6
+   **Cause:** the finger's RELEASED is lost when its PRESSED closes a menu. Seen on hardware with `MenuSpike` (touch-spike, human, 2027-01-01): 6 of 6 presses on XWayland (two later ones, made while closing
+   the window and perhaps with the mouse, got theirs), and on Xorg 5 of 6
    logged as lost, the sixth without a release either. `Robot` presses in Xephyr lose none, so a simulated mouse does not show it. `KeyBufferer` then keeps the selection box of that tap, because
    a press on a piece does not reset `selection`. The jitter of the next hold stretches the box from the tap to the piece, and its release selects what is in the box instead of the piece.
    **Evidence:** a scratch program with the real `Map`, `KeyBufferer`, `MenuDisplayer`, `PieceMover` and Tier 1 source, driven by `Robot` in Xephyr. Dropping that one release gives the results
@@ -689,6 +692,9 @@ in the error log. Touch off (Xorg only) is as before. Step 5 (Action Button menu
    command can act on a piece the user did not choose**.
    **Fix:** `KeyBufferer.mousePressed` drops a box that is still open when button 1 is pressed: that press proves the earlier release was lost. A press of another button
    does not end the box, because a mouse user may press one during a band-select. **Precondition:** the lost release
-   is followed by a button-1 press on the same map. Step 10c stays as it is (allowed, see "With Tier 1, a press that closes a menu can count as on the map").
+   is followed by a button-1 press that reaches `KeyBufferer` of the same map (not while another listener, such as the LOS thread, has the map's mouse). Step 10c stays as it is (4).
+   **This also changes one case for mouse-only users**, touch off included: `Map.mouseReleased` does not forward a release outside the map view. Drag a box past the map's edge, let go there, then
+   click a piece: before, the click resolved the old box; now it selects the piece. Found by reading (review, 2027-01-02), not run. **Accepted by the human, 2027-01-02.**
    **Confirmed on hardware** (human, 2027-01-02, Xorg and XWayland): with another unit between the tap and the held piece, "Disorganized" changes only the held piece.
-   **Similar state, checked:** `PieceMover` (`dragBegin`), `LOS_Thread` (`anchor`) and the Tier 1 source (`finger`) start afresh on a press; `RealMouse` is right again at the next release.
+   **Similar state, checked:** `PieceMover` (`dragBegin`), `LOS_Thread` (`anchor`) and the Tier 1 source (`finger`) start afresh on a press (`dragBegin` not with Shift,
+   Ctrl or a second click; no harm found); `RealMouse` is right again at the next release.

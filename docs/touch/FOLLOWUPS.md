@@ -154,3 +154,6 @@ Both need a change in `touch/integration`, which 5a did not touch:
 - [ ] Drag seam: log about 20 ordinary mouse presses on XWayland, some while moving, to test the finger signature (same entry, 3).
 - [ ] Dragging a window by its title bar with a finger did nothing, in both sessions. Check with touch off; the title bar belongs to the window manager.
 - [ ] Hover (the stack viewer) does not work with a finger. The human's idea: show it during a long press, hide it on lift when the menu opens. A design change, for Phase 6.
+- [ ] A hold while a menu is open only closes it, because the release is lost (DECISIONS "Tier 1 on hardware", 4). Could the touch layer open the next menu without that release?
+- [ ] After a finger closed a menu, a real right-click on a piece still meets the old selection box (`KeyBufferer.mousePressed` drops it for button 1 only).
+- [ ] `KeyBuffererTest.buttonThreePressDuringBandSelectKeepsItOpen` checks `contains(inside)`; the exact selection would be stricter.
