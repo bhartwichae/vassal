@@ -17,11 +17,26 @@
  */
 package VASSAL.touch.platform.linux;
 
+import java.awt.AWTError;
+import java.awt.AWTEvent;
+import java.awt.Component;
+import java.awt.Toolkit;
+import java.awt.Window;
+import java.awt.dnd.DragSource;
 import java.awt.dnd.DragSourceAdapter;
+import java.awt.dnd.DragSourceContext;
+import java.awt.dnd.DragSourceDragEvent;
+import java.awt.dnd.DragSourceDropEvent;
 import java.awt.event.AWTEventListener;
+import java.awt.event.InputEvent;
+import java.awt.event.MouseEvent;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 import VASSAL.touch.api.TouchEvent;
+import VASSAL.touch.api.TouchPoint;
 import VASSAL.touch.api.TouchSource;
 
 /**
@@ -88,8 +103,75 @@ public final class LinuxEmulatedPointerSource implements TouchSource {
     long nanoTime();
   }
 
+  /** The real AWT. */
+  private static final class DesktopAwt implements Awt {
+    @Override
+    public String toolkitClassName() {
+      return Toolkit.getDefaultToolkit().getClass().getName();
+    }
+
+    @Override
+    public void addEventListener(AWTEventListener listener, long eventMask) {
+      Toolkit.getDefaultToolkit().addAWTEventListener(listener, eventMask);
+    }
+
+    @Override
+    public void removeEventListener(AWTEventListener listener) {
+      Toolkit.getDefaultToolkit().removeAWTEventListener(listener);
+    }
+
+    @Override
+    public void addDragListener(DragSourceAdapter listener) {
+      DragSource.getDefaultDragSource().addDragSourceListener(listener);
+      DragSource.getDefaultDragSource().addDragSourceMotionListener(listener);
+    }
+
+    @Override
+    public void removeDragListener(DragSourceAdapter listener) {
+      DragSource.getDefaultDragSource().removeDragSourceListener(listener);
+      DragSource.getDefaultDragSource().removeDragSourceMotionListener(listener);
+    }
+
+    @Override
+    public long nanoTime() {
+      return System.nanoTime();
+    }
+  }
+
+  private static final String X_TOOLKIT = "sun.awt.X11.XToolkit"; //NON-NLS
+  private static final String WAYLAND_TOOLKIT = "sun.awt.wl.WLToolkit"; //NON-NLS
+  private static final int TOUCH_ID = 0;
+
+  private final Awt awt;
+  private final AWTEventListener mouseListener = this::onAwtEvent;
+  private final DragSourceAdapter dragListener = new DragSourceAdapter() {
+    @Override
+    public void dragMouseMoved(DragSourceDragEvent e) {
+      onDrag(e.getDragSourceContext());
+    }
+
+    @Override
+    public void dragDropEnd(DragSourceDropEvent e) {
+      onDrag(e.getDragSourceContext());
+      // the last notification of a drag, so there is nothing left to recognise it by
+      currentDrag = null;
+    }
+  };
+
+  private boolean started;
+  private final Map<Object, Consumer<TouchEvent>> sinks = new HashMap<>();
+
+  /** The window of the finger, that window's sink, and the finger's last known position. All null while no finger is down. */
+  private Window fingerWindow;
+  private Consumer<TouchEvent> fingerSink;
+  private TouchPoint finger;
+
+  /** The drag-and-drop that has already ended a finger, until it is over. */
+  private DragSourceContext currentDrag;
+
   /** Creates the source for {@code ServiceLoader}. Does no work. */
   public LinuxEmulatedPointerSource() {
+    this(new DesktopAwt());
   }
 
   /**
@@ -98,16 +180,17 @@ public final class LinuxEmulatedPointerSource implements TouchSource {
    * @param awt what the source needs from AWT
    */
   LinuxEmulatedPointerSource(Awt awt) {
+    this.awt = awt;
   }
 
   @Override
   public String id() {
-    throw new UnsupportedOperationException();
+    return "linux-emulated"; //NON-NLS
   }
 
   @Override
   public int priority() {
-    throw new UnsupportedOperationException();
+    return 100;
   }
 
   /**
@@ -118,7 +201,18 @@ public final class LinuxEmulatedPointerSource implements TouchSource {
    */
   @Override
   public Availability probe() {
-    throw new UnsupportedOperationException();
+    final String toolkit;
+    try {
+      toolkit = awt.toolkitClassName();
+    }
+    catch (RuntimeException | AWTError | LinkageError e) {
+      return Availability.no(Reason.FAILED, e.toString());
+    }
+    if (X_TOOLKIT.equals(toolkit)) {
+      return Availability.yes();
+    }
+    return Availability.no(Reason.UNSUPPORTED_TOOLKIT,
+      WAYLAND_TOOLKIT.equals(toolkit) ? "WLToolkit has no wl_touch support" : toolkit); //NON-NLS
   }
 
   /**
@@ -129,7 +223,16 @@ public final class LinuxEmulatedPointerSource implements TouchSource {
    */
   @Override
   public void start(Consumer<Availability> onFailure) {
-    throw new UnsupportedOperationException();
+    if (started) {
+      throw new IllegalStateException("already started"); //NON-NLS
+    }
+    final Availability availability = probe();
+    if (!availability.available()) {
+      throw new IllegalStateException("not available: " + availability); //NON-NLS
+    }
+    started = true;
+    awt.addEventListener(mouseListener, AWTEvent.MOUSE_EVENT_MASK | AWTEvent.MOUSE_MOTION_EVENT_MASK);
+    awt.addDragListener(dragListener);
   }
 
   /**
@@ -141,7 +244,11 @@ public final class LinuxEmulatedPointerSource implements TouchSource {
    */
   @Override
   public void attach(Object awtWindow, Consumer<TouchEvent> sink) {
-    throw new UnsupportedOperationException();
+    if (!started) {
+      throw new IllegalStateException("not started"); //NON-NLS
+    }
+    detach(awtWindow);
+    sinks.put(awtWindow, sink);
   }
 
   /**
@@ -151,11 +258,118 @@ public final class LinuxEmulatedPointerSource implements TouchSource {
    */
   @Override
   public void detach(Object awtWindow) {
-    throw new UnsupportedOperationException();
+    sinks.remove(awtWindow);
+    if (isFingerIn(awtWindow)) {
+      cancelFinger();
+    }
   }
 
   @Override
   public void stop() {
-    throw new UnsupportedOperationException();
+    if (!started) {
+      return;
+    }
+    started = false;
+    try {
+      cancelFinger();
+    }
+    finally {
+      sinks.clear();
+      currentDrag = null;
+      awt.removeEventListener(mouseListener);
+      awt.removeDragListener(dragListener);
+    }
+  }
+
+  private void onAwtEvent(AWTEvent e) {
+    if (!(e instanceof MouseEvent)) {
+      return;
+    }
+    final MouseEvent m = (MouseEvent) e;
+    final boolean button1 = m.getButton() == MouseEvent.BUTTON1;
+    final Window window = windowOf(m.getComponent());
+
+    switch (m.getID()) {
+    case MouseEvent.MOUSE_PRESSED:
+      if (button1 && sinks.containsKey(window)) {
+        // a finger that is still down lost its release
+        cancelFinger();
+        fingerWindow = window;
+        fingerSink = sinks.get(window);
+        send(TouchEvent.Type.DOWN, m);
+      }
+      break;
+    case MouseEvent.MOUSE_DRAGGED:
+      // X11 names no button in this event
+      if (isFingerIn(window) && (m.getModifiersEx() & InputEvent.BUTTON1_DOWN_MASK) != 0) {
+        send(TouchEvent.Type.MOVE, m);
+      }
+      break;
+    case MouseEvent.MOUSE_RELEASED:
+      if (button1 && isFingerIn(window)) {
+        send(TouchEvent.Type.UP, m);
+      }
+      break;
+    default:
+      break;
+    }
+  }
+
+  private boolean isFingerIn(Object window) {
+    return fingerWindow != null && fingerWindow.equals(window);
+  }
+
+  /**
+   * Finds the window of a component. A window is its own, because its parent is its owner: a dialog does not belong to the
+   * window that owns it. ({@code SwingUtilities.getWindowAncestor} starts at the parent.)
+   */
+  private static Window windowOf(Component component) {
+    for (Component c = component; c != null; c = c.getParent()) {
+      if (c instanceof Window) {
+        return (Window) c;
+      }
+    }
+    return null;
+  }
+
+  /** Sends an event of the finger to its window. The state changes first, so a sink that throws cannot leave a finger behind. */
+  private void send(TouchEvent.Type type, MouseEvent m) {
+    final TouchPoint point = new TouchPoint(TOUCH_ID, m.getXOnScreen(), m.getYOnScreen(), true);
+    final Consumer<TouchEvent> sink = fingerSink;
+    if (type == TouchEvent.Type.UP) {
+      forgetFinger();
+    }
+    else {
+      finger = point;
+    }
+    sink.accept(new TouchEvent(type, TOUCH_ID, List.of(point), awt.nanoTime()));
+  }
+
+  /** Cancels the finger if it is down. */
+  private void cancelFinger() {
+    if (fingerWindow == null) {
+      return;
+    }
+    final Consumer<TouchEvent> sink = fingerSink;
+    final TouchPoint last = finger;
+    forgetFinger();
+    sink.accept(new TouchEvent(TouchEvent.Type.CANCEL, -1, List.of(last), awt.nanoTime()));
+  }
+
+  private void forgetFinger() {
+    fingerWindow = null;
+    fingerSink = null;
+    finger = null;
+  }
+
+  /**
+   * Ends the finger when a drag-and-drop has taken the mouse over, because no release comes then. Only the first notification
+   * of a drag does this: the last one can come when the next finger is already down.
+   */
+  private void onDrag(DragSourceContext drag) {
+    if (!drag.equals(currentDrag)) {
+      currentDrag = drag;
+      cancelFinger();
+    }
   }
 }

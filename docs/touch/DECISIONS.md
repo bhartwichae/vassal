@@ -630,13 +630,15 @@ a map, so toolbars, chat and menus could stop answering to fingers. That would m
    nothing, except a PRESSED in an attached window (4).
 4. CANCEL is sent on a second button-1 PRESSED in an attached window (then DOWN), on `detach` of the finger's window and `stop`, and on the first `dragMouseMoved` or
    `dragDropEnd` of each drag. Later notifications of that drag (same `DragSourceContext`) are ignored, because `dragDropEnd` can come after the next finger is down.
-   CANCEL carries the finger's last position and the time at which it is sent.
+   The first one counts also if no finger is down then. `dragEnter` and `dragOver` are not used: `dragMouseMoved` comes before them. CANCEL carries the finger's last position and the time at which it is sent; ignored events do not change that position.
 5. Events are stamped on receipt. A stall of more than 600 ms on the event thread between press and release can make a tap a long press. `getWhen()` would not
    prevent that while integration's timer ticks ahead of queued input.
 6. No `platform.awt` package yet: nothing is shared. No class is directly in `VASSAL.touch.platform`, so the residual of rules 5 and 7 (2026-12-30 "Threat model for the
    layer rules", 4) stays empty. A test loads the services file, which ArchUnit cannot see.
-7. Wrong calls: `start` while started, or while `probe()` is not available, and `attach` before `start` throw `IllegalStateException`. `attach` of an attached window acts as
-   `detach`, then `attach`. `detach` of an unknown window does nothing. A toolkit that cannot be created is `FAILED`, not `UNSUPPORTED_TOOLKIT`.
+7. Wrong calls: `start` while started, or while `probe()` is not available, and `attach` before `start` or after `stop` throw `IllegalStateException`. A stopped source may be
+   started again, and `stop` also cleans up after a `start` that threw halfway. `onFailure` is never called. `attach` of an attached window acts as
+   `detach`, then `attach`. `detach` of an unknown window does nothing. A toolkit that cannot be
+   created is `FAILED`. The detail of `UNSUPPORTED_TOOLKIT` names the toolkit class, except for WLToolkit (DESIGN.md §5.4).
 **Why:** §5.2 could not be built as written, and did not say when a finger ends without a release. Until the drag notification of 4 arrives, nothing can go wrong: AWT delivers no
 RELEASED during a drag, so the source sends no UP, and a long press acts only on its END ("Bridge rules" 3).
 **Preconditions:** the methods run on the event thread; the sink does not throw (an exception would reach AWT's dispatch of that mouse event); drags use
