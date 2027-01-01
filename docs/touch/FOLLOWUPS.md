@@ -102,3 +102,8 @@ Other:
 - [ ] A double tap on a piece whose Action Button opens a menu shows that menu once more, because `MenuDisplayer` also acts on button-1
       releases (MM/MenuDisplayer.java:258-300). Look at it on hardware together with N4.
 - [ ] `TouchSupport.loadSources` would loop forever if reading the services files kept failing with an `IOException`. Very unlikely.
+
+## Documentation, once the design is implemented (2027-01-01, human request)
+
+- [ ] `journal.md`, Overview: update the architecture to describe the implemented design once completed, including an
+      ASCII-based diagram.
