@@ -135,3 +135,15 @@ Both need a change in `touch/integration`, which 5a did not touch:
 - [ ] No test shows that a source that was stopped and started again still delivers events. The property test restarts it, but checks only that what it sends is valid.
 - [ ] `LinuxEmulatedPointerSourceTest` and `LinuxEmulatedPointerSourcePropertyTest` call some rules "not in the spec". Item 7 of DECISIONS "Tier 1 listens through the
       toolkit" now has them.
+
+## GNOME on-screen keyboard on touch (2027-01-01, Phase 5a hardware testing)
+
+- [ ] On Ubuntu with GNOME Shell 46 on Xorg, the on-screen keyboard appears when a VASSAL map is touched, although the accessibility screen keyboard is off.
+      GNOME shows it in "touch mode" when the last input device is the touchscreen. Check whether it also happens with touch support off, and whether
+      VASSAL can prevent it (not investigated).
+      Workaround for one machine, a local extension in `~/.local/share/gnome-shell/extensions/no-touch-osk@local/`:
+      - `metadata.json`: `{"uuid": "no-touch-osk@local", "name": "No touch on-screen keyboard", "description": "Stops the keyboard appearing automatically on touch", "shell-version": ["46"]}`
+      - `extension.js`: a default-exported class that imports `Main` from `resource:///org/gnome/shell/ui/main.js`. `enable()` sets
+        `Main.keyboard._lastDeviceIsTouchscreen = () => false`; `disable()` deletes that property; both then call `Main.keyboard._syncEnabled()`.
+      - Block the automatic keyboard: restart GNOME Shell once after creating the files (Alt+F2, `r`, Enter), then `gnome-extensions enable no-touch-osk@local`.
+      - Restore it: `gnome-extensions disable no-touch-osk@local` (not tested).
