@@ -489,8 +489,9 @@ fingers (Phase 4)
    Never a main-button release with `clickCount=1`, because `PieceMover` drops on it even without a press (`releaseWithoutPressDrops`).
 2. Order: the real release must be handled completely before the synthetic one. Otherwise the synthetic release resolves an open band-select
    (`buttonThreeReleaseDuringBandSelectResolvesIt`), or clears `PieceMover.dragBegin` (MM/PieceMover.java:1373), so that the real release
-   then drops. Tier 1 meets this: it sees the release as a listener on the view and integration re-posts its event, so the gesture runs
-   after that AWT event is finished. Tier 2 may not: XI2 events come over another connection and can overtake the AWT release.
+   then drops. Tier 1 meets this: it sees the release before the view's listeners do, but integration re-posts its event with `invokeLater`,
+   so the gesture runs after that AWT event is finished (reason corrected 2027-01-01). Precondition: no listener of that release opens a modal
+   dialog. If one does, the gesture runs while the dialog is open, and the dialog check drops its synthetic event. Tier 2 may not: XI2 events come over another connection and can overtake the AWT release.
    Guard for both: a posted synthetic event is dropped if a real mouse button is down on that view when it is due. This also covers a new press
    that arrives in between. The cost is that Tier 2 may lose a menu or a double tap; Phase 5 decides whether it should wait instead.
 3. Long press after movement: `LongPress(END)` sends nothing if the finger was ever more than VASSAL's drag threshold
@@ -616,3 +617,48 @@ a map, so toolbars, chat and menus could stop answering to fingers. That would m
 **Why:** §5.1 and §6 do not say what happens in these cases. Each choice prefers no touch action over one on the wrong map.
 **Preconditions:** 1 holds if `start`, `attach` and `stop` return. 4 holds for Swing windows, where the root pane is the only child of the window.
 **Not tested:** the production readers of "menu open" and "all windows" (`TouchSupport.INSTANCE`) need a display. The rule for dialogs itself is tested with mocks.
+
+## 2027-01-01: Tier 1 listens through the toolkit, and when its finger ends (Phase 5)
+
+**Status:** accepted by the human with the 5a plan, 2027-01-01. **Phase:** 5 (platform adapters)
+**Depends on:** 2026-12-29 Linux Tier 1 first (Phase 2); 2026-12-31 Bridge rules that DESIGN.md §6 leaves open, 2 and 3 (Phase 4); 2027-01-01 A touch belongs to a window (Phase 5)
+**Decision:**
+1. One `AWTEventListener` (mouse and mouse-motion masks) replaces the listeners on "each attached window's map views" of DESIGN.md §5.2. `attach` names only a
+   window, and rule 3 hides which component is a map. A mouse listener on every component would take events from their parents.
+2. An event belongs to the nearest `Window` at or above its component, the component included. A dialog owned by a map window is a window of its own.
+3. Button 1 only. DRAGGED counts if button 1 is in `getModifiersEx()`, because X11 gives it no button. An event in another window than the finger's gives
+   nothing, except a PRESSED in an attached window (4).
+4. CANCEL is sent on a second button-1 PRESSED in an attached window (then DOWN), on `detach` of the finger's window and `stop`, and on the first `dragMouseMoved` or
+   `dragDropEnd` of each drag. Later notifications of that drag (same `DragSourceContext`) are ignored, because `dragDropEnd` can come after the next finger is down.
+   CANCEL carries the finger's last position and the time at which it is sent.
+5. Events are stamped on receipt. A stall of more than 600 ms on the event thread between press and release can make a tap a long press. `getWhen()` would not
+   prevent that while integration's timer ticks ahead of queued input.
+6. No `platform.awt` package yet: nothing is shared. No class is directly in `VASSAL.touch.platform`, so the residual of rules 5 and 7 (2026-12-30 "Threat model for the
+   layer rules", 4) stays empty. A test loads the services file, which ArchUnit cannot see.
+7. Wrong calls: `start` while started, or while `probe()` is not available, and `attach` before `start` throw `IllegalStateException`. `attach` of an attached window acts as
+   `detach`, then `attach`. `detach` of an unknown window does nothing. A toolkit that cannot be created is `FAILED`, not `UNSUPPORTED_TOOLKIT`.
+**Why:** §5.2 could not be built as written, and did not say when a finger ends without a release. Until the drag notification of 4 arrives, nothing can go wrong: AWT delivers no
+RELEASED during a drag, so the source sends no UP, and a long press acts only on its END ("Bridge rules" 3).
+**Preconditions:** the methods run on the event thread; the sink does not throw (an exception would reach AWT's dispatch of that mouse event); drags use
+`DragSource.getDefaultDragSource()` (true for VASSAL and Swing's `TransferHandler`).
+**Evidence:** JDK 21.0.2 source (`Container.MouseEventTargetFilter`, `XWindow`, `XDragSourceContextPeer`), read, not run. The methods have the same bytecode in JDK 17, apart from
+two differences in `Toolkit` and `Component` that do not change what they do.
+
+## 2027-01-01: With Tier 1, a press that closes a menu can count as on the map (Phase 5)
+
+**Status:** accepted by the human with the 5a plan, 2027-01-01. **Phase:** 5 (platform adapters)
+**Depends on:** DESIGN.md §6 "Which map a touch belongs to", check 2; the entry above
+**Decision:** accepted for Tier 1. A press beside an open menu closes it (`BasicPopupMenuUI.MouseGrabber`) before integration checks the DOWN. On Xorg a quick tap on a menu item can do
+so too, because press and release arrive together at lift. So check 2 may pass. A single tap does nothing extra; a hold opens the menu of the piece there, as a right-click does; two
+quick taps can expand a stack.
+**Why:** each effect only adds to the mouse's, and no piece moves. A fix belongs in integration (FOLLOWUPS.md).
+**Look again if:** hardware step 10 of 5a shows more than this, or in 5b, where XI2 events can arrive in another order.
+
+## 2027-01-01: No phase needs more than JDK 17 without the human's approval (Phase 5)
+
+**Status:** decided by the human, 2027-01-01. **Phase:** 5 (platform adapters), and every later phase
+**Depends on:** 2026-12-29 JNA deferred to Linux Tier 2 and Windows (Phase 2)
+**Decision:** before a phase starts, its plan says whether it needs anything above JDK 17: to compile, to run, or through a new dependency. If it does, no code is written until the
+human agrees to a list of what needs it, which version, why, and the alternative on 17. The rule is in CLAUDE.md ("Phases"), the results in DESIGN.md §10.
+**Why:** VASSAL 3.8 promises "Java 17 or later" (README.md:15; `<release>17`, pom.xml:47). Touch is optional and must not raise that for everyone.
+**Result for 5a:** no. It uses only `java.desktop` classes that exist in JDK 17, and changes no pom.

@@ -8,6 +8,8 @@ the N1 result; §9 rows N1, N6 and N9 answered.
 For Phase 4b (2026-12-31, accepted by the human with the 4b plan): §5.1 last bullet, and §6 the bridge rules and the drag seam, each a pointer to its DECISIONS.md entry; §6 the long press on empty space, corrected.
 After the security review (2027-01-01, accepted by the human; SECURITY_FINDINGS.md SEC-1 to SEC-4, and three DECISIONS.md entries of that date): §2 threat
 model, §3 `TouchSource` and three table rows, §5.1 last bullet and the Tier 2 row, §5.2 Tier 2, the new §5.5, §6 "Which map a touch belongs to", §9 row N10, §10 row 5.
+With the 5a plan (2027-01-01, accepted by the human; three DECISIONS.md entries of that date): §5.1 the Tier 1 row, §5.2 how Tier 1 listens and when its finger ends,
+§6 the precondition of check 2, §10 the column "Java above 17?".
 Sources: `CLAUDE.md`, `DECISIONS.md` (Phase 1 entry 2026-12-12 and the Phase 2 entries), `CODEBASE_MAP.md` (CM),
 `TEST_BASELINE.md` (TB). Abbreviations: M = `vassal-app/src/main/java/VASSAL`, MM = `M/build/module/map`,
 T = `vassal-app/src/test/java/VASSAL`. **UNVERIFIED** marks a claim that no test or hardware run has checked yet.
@@ -211,14 +213,14 @@ spans and deltas stay finite (real screens are far from that limit; DECISIONS.md
 |---|---|---|---|
 | Linux Tier 2, XI2 | `platform.linux` | 200 | Phase 5: XToolkit, JNA loads and an XI2.2 touch device exists. `probe()` has no window, so a selection that is refused shows only in `attach`, as a failure (§3) |
 | Windows | `platform.windows` | 200 | Designed after the Windows spike (§5.3) |
-| Linux Tier 1, emulated pointer | `platform.linux` (uses `platform.awt`) | 100 | The toolkit class is `sun.awt.X11.XToolkit` |
+| Linux Tier 1, emulated pointer | `platform.linux` | 100 | The toolkit class is `sun.awt.X11.XToolkit` |
 | none on WLToolkit | (every Linux source) | | never: `UNSUPPORTED_TOOLKIT` when the toolkit class is `sun.awt.wl.WLToolkit` |
 
 ### 5.2 Linux
 
 **Tier 1 is built first** (decision 2026-12-29 "Linux Tier 1 first").
-`LinuxEmulatedPointerSource` adds an AWT `MouseListener` and `MouseMotionListener` to each attached window's map views.
-It turns button-1 PRESSED, DRAGGED and RELEASED into DOWN, MOVE and UP for touch id 0, with `pointerEmulated = true`
+`LinuxEmulatedPointerSource` listens with one `AWTEventListener` for mouse and mouse-motion events, and keeps only events whose component is inside an attached
+window (amended 2027-01-01, DECISIONS "Tier 1 listens through the toolkit"; the same entry says when its finger ends without a release). It turns button-1 PRESSED, DRAGGED and RELEASED into DOWN, MOVE and UP for touch id 0, with `pointerEmulated = true`
 on every point. It emits nothing that Swing has not already received, so nothing is counted twice: integration ignores
 gestures whose mouse equivalent already happened (§6).
 Limits, by evidence: one finger only (Phase 1: the second finger is invisible to Java), so no pan or pinch.
@@ -311,7 +313,8 @@ Mode B, `false`: the bridge also synthesises tap and drag. Mode B is built only 
 3. no modal dialog blocks the window. Swing has no public method for that, so integration is strict: any showing modal dialog counts, except the window itself and its owners.
 
 Otherwise the finger is ignored until it lifts. Checks 1 to 3 run again when a synthetic event is due, and if one fails, the event is dropped.
-Precondition for 2: the DOWN is handled before the release that closes the menu.
+Precondition for 2: the DOWN is handled before the press or release that closes the menu. Tier 1 does not always meet it; accepted (DECISIONS "With Tier 1, a press that
+closes a menu can count as on the map").
 
 **Drag-and-drop risk (explicit).**
 
@@ -377,12 +380,14 @@ U1 to U6 are the Phase 1 "Still unknown" list. N1 to N9 are new. "HW" means it n
 
 ## 10. Phase plan (Phases 3 to 6)
 
-| Phase | Deliverables | Done when (test) | Baseline tests needed |
-|---|---|---|---|
-| 3 | `VASSAL.touch.api` types, `GestureRecognizer`, `GestureConfig`, `FakeTouchSource` (test), ArchUnit dependency and `TouchArchitectureTest` | `GestureRecognizerTest` (one test per §4 row, cancel and second-finger cases) and `TouchArchitectureTest` pass; `./mvnw -q compile` passes with Checkstyle and PMD | **None.** Pure Java, no VASSAL code changed. |
-| 4 | 4a characterisation tests (below), then `TouchSupport`, `TouchGestureBridge`, the `touchEnabled` key (default off), the `Map.addTo` hook, mode A | 4a tests pass on unchanged code first; then bridge tests drive a headless `new Map()` with `FakeTouchSource` for every §6 row; with touch off every 4a test still passes unchanged | Yes, gaps 1 to 4 plus part of gap 5 |
-| 5 | First the api change of §3 and its use in integration (prompt 5a-0). Linux Tier 1 source, then Tier 2 (XI2, JNA) if U1 allows it; Windows after its spike. Order change against CLAUDE.md ("Windows adapter, then Linux adapter"), because the Windows spike has not run. | Unit tests: Mockito `MouseEvent`s into Tier 1 give the expected `TouchEvent`s; selection and fallback tests with fake sources; hardware hand-back checklist (§9) signed off | **None.** Adapters import no VASSAL code (rules 3 and 6), so they cannot change VASSAL behaviour. |
-| 6 | Preference UI, labels, unavailable messages, threshold prefs, docs | Prefs test: configurers registered on General tab, default `false`; toggling starts/stops a fake source; message text has no contractions | **None.** Preferences and UX only, covered by its own tests. |
+| Phase | Deliverables | Done when (test) | Baseline tests needed | Java above 17? |
+|---|---|---|---|---|
+| 3 | `VASSAL.touch.api` types, `GestureRecognizer`, `GestureConfig`, `FakeTouchSource` (test), ArchUnit dependency and `TouchArchitectureTest` | `GestureRecognizerTest` (one test per §4 row, cancel and second-finger cases) and `TouchArchitectureTest` pass; `./mvnw -q compile` passes with Checkstyle and PMD | **None.** Pure Java, no VASSAL code changed. | no |
+| 4 | 4a characterisation tests (below), then `TouchSupport`, `TouchGestureBridge`, the `touchEnabled` key (default off), the `Map.addTo` hook, mode A | 4a tests pass on unchanged code first; then bridge tests drive a headless `new Map()` with `FakeTouchSource` for every §6 row; with touch off every 4a test still passes unchanged | Yes, gaps 1 to 4 plus part of gap 5 | no |
+| 5 | First the api change of §3 and its use in integration (prompt 5a-0). Linux Tier 1 source, then Tier 2 (XI2, JNA) if U1 allows it; Windows after its spike. Order change against CLAUDE.md ("Windows adapter, then Linux adapter"), because the Windows spike has not run. | Unit tests: Mockito `MouseEvent`s into Tier 1 give the expected `TouchEvent`s; selection and fallback tests with fake sources; hardware hand-back checklist (§9) signed off | **None.** Adapters import no VASSAL code (rules 3 and 6), so they cannot change VASSAL behaviour. | 5a: no. 5b, 5c, Windows: **to be checked before the phase starts**, with the JNA version |
+| 6 | Preference UI, labels, unavailable messages, threshold prefs, docs | Prefs test: configurers registered on General tab, default `false`; toggling starts/stops a fake source; message text has no contractions | **None.** Preferences and UX only, covered by its own tests. | **to be checked before the phase starts** |
+
+The last column is the Java gate of CLAUDE.md, "Phases" (DECISIONS "No phase needs more than JDK 17 without the human's approval").
 
 **Phase 4, step 1: characterisation tests for TB gaps 1 to 4** (TB §3.2), headless, on unchanged VASSAL code, before
 any VASSAL file is edited. They use the `new Map()` plus `mockStatic(GameModule)` harness (TB §0 item 5).

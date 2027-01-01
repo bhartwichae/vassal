@@ -29,6 +29,8 @@ subagent. Start in plan mode (`/plan`) and review the class and test list before
 accept-edits mode (Shift+Tab) cuts down permission prompts. Use `/effort high` for 5a and 5c (state, threads, native code).
 
 **Preconditions for all:** DESIGN.md says approved; Phase 4b is merged into `touch-support` (done, `f8655114d`).
+**Java gate for all:** the plan says whether it needs anything above JDK 17 (CLAUDE.md, "Phases"; results in DESIGN.md §10). If it does, ask the human
+before any code is written: what needs it, which version, why, and the alternative on 17. 5b, 5c and Windows also check the JNA version they pick.
 **Extra for 5a-0:** the design changes of the security review are accepted (done, 2027-01-01).
 **Extra for 5a:** 5a-0 is merged.
 **Extra for 5c:** 5a is merged, and 5b's DECISIONS.md entry says which way of selecting touch events to use.
