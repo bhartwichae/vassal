@@ -639,7 +639,8 @@ public class GestureRecognizerTest {
   public void fakeSourceStopSendsCancelOnce() {
     final FakeTouchSource src = new FakeTouchSource();
     assertTrue(src.probe().available());
-    src.start(r::onEvent);
+    src.start(a -> { });
+    src.attach("window", r::onEvent);
     src.play(script().down(1, 10, 10).at(0).move(1, 40, 10).at(50), r::onTick);
     src.stop();
     src.stop();
@@ -650,7 +651,8 @@ public class GestureRecognizerTest {
   public void fakeSourceStopSendsCancelOnceEvenIfTheSinkThrows() {
     final FakeTouchSource src = new FakeTouchSource();
     final int[] cancels = {0};
-    src.start(e -> {
+    src.start(a -> { });
+    src.attach("window", e -> {
       if (e.type() == TouchEvent.Type.CANCEL) {
         cancels[0]++;
         throw new IllegalStateException("sink failed");

@@ -21,13 +21,13 @@ import VASSAL.build.module.GlobalOptions;
 import VASSAL.build.module.Map;
 import VASSAL.preferences.Prefs;
 import VASSAL.touch.api.TouchEvent;
-import VASSAL.touch.api.TouchPoint;
 import VASSAL.touch.api.TouchSource;
 import VASSAL.touch.gesture.GestureConfig;
 import VASSAL.touch.gesture.GestureRecognizer;
 
 import java.awt.Component;
 import java.awt.Point;
+import java.awt.Window;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -42,8 +42,10 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.IntSupplier;
 import java.util.function.LongSupplier;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import javax.swing.JLayeredPane;
+import javax.swing.MenuSelectionManager;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 
@@ -75,7 +77,9 @@ public final class TouchSupport {
     TouchSupport::startTimer,
     System::nanoTime,
     view -> view.isShowing() ? SwingUtilities.getWindowAncestor(view) : null,
-    () -> GlobalOptions.getInstance().getDragThreshold()
+    () -> GlobalOptions.getInstance().getDragThreshold(),
+    () -> MenuSelectionManager.defaultManager().getSelectedPath().length > 0,
+    window -> isBlockedByDialog(window, Window.getWindows())
   ));
 
   /** Runs a task once after a delay, on the Swing event thread. */
@@ -102,10 +106,12 @@ public final class TouchSupport {
    * @param nanoTime the clock of {@code TouchEvent.timeNanos()}
    * @param windowOf finds the window that a map view is showing in, or null if there is none
    * @param dragThreshold VASSAL's drag threshold in pixels
+   * @param menuOpen tells whether a Swing menu or popup menu is open
+   * @param blockedByDialog tells whether a modal dialog keeps the user out of a window that {@code windowOf} found
    */
   record Environment(BooleanSupplier enabled, Supplier<List<TouchSource>> sources, Executor eventThread,
                      Scheduler scheduler, LongSupplier nanoTime, Function<Component, Object> windowOf,
-                     IntSupplier dragThreshold) {
+                     IntSupplier dragThreshold, BooleanSupplier menuOpen, Predicate<Object> blockedByDialog) {
   }
 
   /** What a source said when it was probed. */
@@ -121,12 +127,8 @@ public final class TouchSupport {
   /** The windows of the maps that are showing. */
   private final java.util.Map<Object, WindowTouch> windows = new LinkedHashMap<>();
 
-  /** The window that each finger landed in, by touch id, until the finger lifts. */
-  private final java.util.Map<Integer, WindowTouch> fingers = new HashMap<>();
-
   /** When each showing map got its last real mouse press, as a count of presses. No entry if it had none. */
   private final java.util.Map<Map, Long> lastPresses = new HashMap<>();
-  private long presses;
 
   /**
    * Creates an instance that nothing else shares.
@@ -159,7 +161,7 @@ public final class TouchSupport {
       if (!env.enabled().getAsBoolean() || !sourceRuns()) {
         return;
       }
-      final RealMouse mouse = new RealMouse(() -> lastPresses.put(map, ++presses));
+      final RealMouse mouse = new RealMouse();
       final TouchGestureBridge.Target target = new TouchGestureBridge.Target(map, mouse);
       map.getView().addMouseListener(mouse);
       map.getView().addHierarchyListener(e -> updateWindow(target));
@@ -168,6 +170,18 @@ public final class TouchSupport {
     catch (RuntimeException | LinkageError e) {
       logger.error("Touch input could not be set up for a map", e); //NON-NLS
     }
+  }
+
+  /**
+   * Tells whether a modal dialog may keep the user out of a window (DESIGN.md §6, "Which map a touch belongs to"). Swing has no
+   * public method for that, so this is strict: every showing modal dialog counts, except the window itself and its owners.
+   *
+   * @param window the window
+   * @param all every window of the program
+   * @return true if one of them is such a dialog
+   */
+  static boolean isBlockedByDialog(Object window, Window... all) {
+    throw new UnsupportedOperationException("stub: isBlockedByDialog"); //NON-NLS
   }
 
   private static List<TouchSource> loadSources() {
@@ -249,10 +263,7 @@ public final class TouchSupport {
 
   private boolean start(TouchSource s) {
     try {
-      s.start(e -> env.eventThread().execute(() -> route(e)));
-      source = s;
-      logger.info("Touch input uses {}", s.id()); //NON-NLS
-      return true;
+      throw new UnsupportedOperationException("stub: start"); //NON-NLS
     }
     catch (RuntimeException | LinkageError e) {
       logger.warn("Touch source {} is not used: {}", s.id(), TouchSource.Reason.FAILED, e); //NON-NLS
@@ -310,7 +321,7 @@ public final class TouchSupport {
     w.targets.add(target);
     windows.put(window, w);
     try {
-      source.attach(window);
+      throw new UnsupportedOperationException("stub: attach"); //NON-NLS
     }
     catch (RuntimeException | LinkageError e) {
       logger.warn("Touch source {} could not attach to a window", source.id(), e); //NON-NLS
@@ -324,7 +335,6 @@ public final class TouchSupport {
       return;
     }
     windows.remove(w.window);
-    fingers.values().removeIf(w::equals);
     w.close();
     try {
       source.detach(w.window);
@@ -332,70 +342,6 @@ public final class TouchSupport {
     catch (RuntimeException | LinkageError e) {
       logger.warn("Touch source {} could not detach from a window", source.id(), e); //NON-NLS
     }
-  }
-
-  /**
-   * Gives an event to the window that its finger belongs to, with only that window's fingers in it.
-   * The event itself does not name a window.
-   */
-  private void route(TouchEvent e) {
-    if (e.type() == TouchEvent.Type.CANCEL) {
-      // every window: one without a finger may still have a posted action
-      final List<TouchEvent> events = new ArrayList<>();
-      final List<WindowTouch> all = List.copyOf(windows.values());
-      for (final WindowTouch w : all) {
-        events.add(only(w, e));
-      }
-      fingers.clear();
-      for (int i = 0; i < all.size(); ++i) {
-        all.get(i).onEvent(events.get(i));
-      }
-      return;
-    }
-
-    if (e.type() == TouchEvent.Type.DOWN && !fingers.containsKey(e.changedId())) {
-      final WindowTouch landed = windowAt(e);
-      if (landed != null) {
-        fingers.put(e.changedId(), landed);
-      }
-    }
-    final WindowTouch w = fingers.get(e.changedId());
-    if (w == null) {
-      return;
-    }
-    final TouchEvent own = only(w, e);
-    if (e.type() == TouchEvent.Type.UP) {
-      fingers.remove(e.changedId());
-    }
-    w.onEvent(own);
-  }
-
-  private TouchEvent only(WindowTouch w, TouchEvent e) {
-    final List<TouchPoint> points = new ArrayList<>();
-    for (final TouchPoint p : e.points()) {
-      if (w.equals(fingers.get(p.id()))) {
-        points.add(p);
-      }
-    }
-    return new TouchEvent(e.type(), e.changedId(), points, e.timeNanos());
-  }
-
-  private WindowTouch windowAt(TouchEvent down) {
-    final List<TouchGestureBridge.Target> all = new ArrayList<>();
-    for (final WindowTouch w : windows.values()) {
-      all.addAll(w.targets);
-    }
-    for (final TouchPoint p : down.points()) {
-      if (p.id() == down.changedId()) {
-        final TouchGestureBridge.Target t = targetAt(all, new Point((int) Math.round(p.x()), (int) Math.round(p.y())));
-        for (final WindowTouch w : windows.values()) {
-          if (w.targets.contains(t)) {
-            return w;
-          }
-        }
-      }
-    }
-    return null;
   }
 
   /** Finds the map at a screen point. Of several, in windows that overlap, the one with the latest real press is on top. */

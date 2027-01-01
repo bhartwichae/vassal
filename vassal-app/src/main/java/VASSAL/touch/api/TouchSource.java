@@ -22,8 +22,14 @@ import java.util.function.Consumer;
 
 /**
  * A provider of raw touch events, one implementation per OS, registered through {@code ServiceLoader}.
- * Lifecycle: {@link #probe()}, {@link #start(Consumer)}, {@link #attach(Object)} per map window,
+ * Lifecycle: {@link #probe()}, {@link #start(Consumer)}, {@link #attach(Object, Consumer)} per map window,
  * {@link #detach(Object)}, {@link #stop()}.
+ *
+ * <p>A source may call a sink or the failure callback on any thread. It must call them in the order in which things happened.</p>
+ *
+ * <p>A source that fails after {@link #start(Consumer)} says so once, through the callback given to that method, or by an exception
+ * from {@link #attach(Object, Consumer)}. Either way the whole source has failed, also if only one window could not be attached.
+ * It is then stopped, and another source may take its place. A CANCEL event is routine and does not report a failure.</p>
  */
 public interface TouchSource {
 
@@ -39,14 +45,14 @@ public interface TouchSource {
     NO_TOUCH_DEVICE,
     /** A required native library could not be loaded. */
     NATIVE_LIBRARY_MISSING,
-    /** The probe failed for another reason. */
+    /** The probe failed for another reason, or the source failed while it was starting or running. */
     FAILED
   }
 
   /**
-   * The result of {@link TouchSource#probe()}.
+   * The result of {@link TouchSource#probe()}, or the report of a source that failed after it was started.
    *
-   * @param available true if the source can be started
+   * @param available true if the source can be started; always false in a failure report
    * @param reason {@link Reason#NONE} if available, otherwise why not
    * @param detail technical detail for the log only, never shown to the user; may be empty
    */
@@ -109,29 +115,36 @@ public interface TouchSource {
   Availability probe();
 
   /**
-   * Starts delivering events. The sink may be called on any thread.
+   * Starts the source. No events are delivered before a window is attached. An exception counts as a failure of the source.
    *
-   * @param sink receives every touch event in order
+   * @param onFailure called at most once, on any thread, if the source stops working after this method was called, with
+   *                  {@code available = false}, a reason and a detail. Before the call the source sends a CANCEL to each
+   *                  sink that has active touches; after it, the source sends nothing more
    * @throws IllegalStateException if {@link #probe()} does not report the source as available
    */
-  void start(Consumer<TouchEvent> sink);
+  void start(Consumer<Availability> onFailure);
 
   /**
-   * Starts listening on a window. May be called for several windows.
+   * Starts listening on a window. May be called for several windows, each with its own sink. An exception counts as a failure of
+   * the whole source, not only of this window.
+   *
+   * <p>A touch belongs to the window that the OS delivered it to, from DOWN to UP, even if the finger leaves that window. Only
+   * that window's sink gets it. A touch that no attached window got is not reported at all.</p>
    *
    * @param awtWindow a {@code java.awt.Window} that shows a map
+   * @param sink receives, in order and on any thread, every touch event of this window and of no other
    */
-  void attach(Object awtWindow);
+  void attach(Object awtWindow, Consumer<TouchEvent> sink);
 
   /**
-   * Stops listening on a window.
+   * Stops listening on a window. Sends a CANCEL event to that window's sink if it has active touches, and nothing after that.
    *
-   * @param awtWindow a window earlier passed to {@link #attach(Object)}
+   * @param awtWindow a window earlier passed to {@link #attach(Object, Consumer)}
    */
   void detach(Object awtWindow);
 
   /**
-   * Stops delivering events. Idempotent. Sends a CANCEL event if touches are active.
+   * Stops the source: like {@link #detach(Object)} for every attached window. Idempotent, and allowed after a failure.
    */
   void stop();
 }

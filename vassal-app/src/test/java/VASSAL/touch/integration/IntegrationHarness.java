@@ -51,9 +51,12 @@ import java.awt.image.BufferedImage;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
+import javax.swing.JRootPane;
 import javax.swing.JViewport;
 
 import org.mockito.MockedStatic;
@@ -89,6 +92,10 @@ final class IntegrationHarness {
   final List<Long> delays = new ArrayList<>();
   private final List<Timed> timers = new ArrayList<>();
   final java.util.Map<Component, Object> windows = new HashMap<>();
+  /** Whether a menu is open. */
+  boolean menuOpen;
+  /** The windows that a modal dialog blocks. */
+  final Set<Object> blocked = new HashSet<>();
   final Source source = new Source("fake", 1);
   final List<TouchSource> sources = new ArrayList<>(List.of(source));
   private boolean inReal;
@@ -124,20 +131,27 @@ final class IntegrationHarness {
     }
   }
 
-  /** A touch source that records what TouchSupport does with it. */
+  /**
+   * A touch source that records what TouchSupport does with it. Its fingers are scripted per window, with {@link #in(Object)};
+   * the methods without a window use the only attached one. Unlike a real source it sends no CANCEL by itself on detach or
+   * stop, and a window's last sink still takes events after that, so that a test can send late ones.
+   */
   final class Source implements TouchSource {
     final String id;
     final int priority;
     boolean available = true;
     boolean probeThrows;
     boolean startThrows;
+    /** The windows that {@code attach} throws for. */
+    final Set<Object> attachThrows = new HashSet<>();
     int probes;
     int starts;
+    int stops;
     int attachCalls;
     final List<Object> attached = new ArrayList<>();
     final List<Object> detached = new ArrayList<>();
-    Consumer<TouchEvent> sink;
-    private final LinkedHashMap<Integer, TouchPoint> active = new LinkedHashMap<>();
+    private Consumer<Availability> onFailure;
+    private final java.util.Map<Object, Fingers> fingers = new HashMap<>();
 
     Source(String id, int priority) {
       this.id = id;
@@ -164,17 +178,21 @@ final class IntegrationHarness {
     }
 
     @Override
-    public void start(Consumer<TouchEvent> s) {
+    public void start(Consumer<Availability> f) {
       ++starts;
+      onFailure = f;
       if (startThrows) {
         throw new IllegalStateException("start fails on purpose");
       }
-      sink = s;
     }
 
     @Override
-    public void attach(Object window) {
+    public void attach(Object window, Consumer<TouchEvent> sink) {
       ++attachCalls;
+      fingers.computeIfAbsent(window, w -> new Fingers()).sink = sink;
+      if (attachThrows.contains(window)) {
+        throw new IllegalStateException("attach fails on purpose");
+      }
       attached.add(window);
     }
 
@@ -186,8 +204,55 @@ final class IntegrationHarness {
 
     @Override
     public void stop() {
-      sink = null;
+      ++stops;
+      attached.clear();
     }
+
+    /** Reports a failure, as a source does that stops working while it runs. It can be called more than once. */
+    void fail(String detail) {
+      onFailure.accept(Availability.no(Reason.FAILED, detail));
+      if (!hold) {
+        flush();
+      }
+    }
+
+    /** The fingers in a window that was attached at least once. */
+    Fingers in(Object window) {
+      final Fingers f = fingers.get(window);
+      if (f == null) {
+        throw new AssertionError("never attached: " + window);
+      }
+      return f;
+    }
+
+    private Fingers only() {
+      if (attached.size() != 1) {
+        throw new AssertionError("name the window with in(), attached now: " + attached);
+      }
+      return in(attached.get(0));
+    }
+
+    void down(int id, double x, double y, boolean emulated, long millis) {
+      only().down(id, x, y, emulated, millis);
+    }
+
+    void move(int id, double x, double y, long millis) {
+      only().move(id, x, y, millis);
+    }
+
+    void up(int id, double x, double y, long millis) {
+      only().up(id, x, y, millis);
+    }
+
+    void cancel(long millis) {
+      only().cancel(millis);
+    }
+  }
+
+  /** The fingers that a {@link Source} has down in one window. Each event goes to that window's sink. */
+  final class Fingers {
+    private Consumer<TouchEvent> sink;
+    private final LinkedHashMap<Integer, TouchPoint> active = new LinkedHashMap<>();
 
     private void send(TouchEvent.Type type, int id, long millis) {
       nanos = millis * 1_000_000L;
@@ -312,6 +377,22 @@ final class IntegrationHarness {
     return setUp(new Map(), x, y);
   }
 
+  /**
+   * Puts a map into a root pane at the screen's origin, as VASSAL's frames do. Call it before {@link #holdEventThread()}.
+   *
+   * @return the root pane, 600 by 400; its content pane and layered pane are as large and have no layout manager
+   */
+  static JRootPane rootPane(TestMap t) {
+    final JRootPane root = new JRootPane();
+    root.setLayout(null);
+    root.getContentPane().setLayout(null);
+    root.getContentPane().add(t.map.getLayeredPane());
+    for (final Component c : List.of(root, root.getLayeredPane(), root.getContentPane(), root.getGlassPane())) {
+      c.setBounds(0, 0, 600, 400);
+    }
+    return root;
+  }
+
   TouchSupport.Environment environment() {
     return new TouchSupport.Environment(
       () -> enabled,
@@ -332,7 +413,9 @@ final class IntegrationHarness {
       },
       () -> nanos,
       windows::get,
-      () -> THRESHOLD);
+      () -> THRESHOLD,
+      () -> menuOpen,
+      blocked::contains);
   }
 
   /** A TouchSupport with every given map added, each already showing in the window {@code "window"}. */

@@ -251,7 +251,8 @@ public class TouchSupportTest {
     final TouchSupport.Environment e = h.environment();
     final TouchSupport support = new TouchSupport(new TouchSupport.Environment(e.enabled(), () -> {
       throw new NoClassDefFoundError("on purpose");
-    }, e.eventThread(), e.scheduler(), e.nanoTime(), e.windowOf(), e.dragThreshold()));
+    }, e.eventThread(), e.scheduler(), e.nanoTime(), e.windowOf(), e.dragThreshold(),
+      e.menuOpen(), e.blockedByDialog()));
 
     assertDoesNotThrow(() -> support.add(t.map));
     assertMouseStillWorks(t);
@@ -363,11 +364,11 @@ public class TouchSupportTest {
     h.support(a, b);
     assertEquals(List.of("A", "B"), h.source.attached);
 
-    h.source.down(1, 50, 40, false, 0);
-    h.source.down(2, 360, 60, false, 100);
+    h.source.in("A").down(1, 50, 40, false, 0);
+    h.source.in("B").down(2, 360, 60, false, 100);
     h.advance(700);
-    h.source.up(1, 50, 40, 800);
-    h.source.up(2, 360, 60, 900);
+    h.source.in("A").up(1, 50, 40, 800);
+    h.source.in("B").up(2, 360, 60, 900);
 
     assertEquals(1, a.synthetic.size());
     assertEquals(new Point(50, 40), a.synthetic.get(0).getPoint());
