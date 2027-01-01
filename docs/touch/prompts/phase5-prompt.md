@@ -201,6 +201,11 @@ error; Javadoc on every public type and method. Log text has no contractions. Ev
 | 7 | Step 2 with touch off | today's behaviour, and no touch line in the log |
 | 8 | N3: `TouchSpike` log of one press, drag and release with the mouse, then with a finger | any field that differs, apart from position and time |
 | 9 | U2: Xorg, spike steps 1 and 3 without `capture-x11.sh` (start `TouchSpike` directly) | the delay from libinput `TOUCH_DOWN` to AWT PRESSED, against the 150 ms of Phase 1 |
+| 10 | Menu open: long-press a piece so that its menu opens over the map. Press a menu item, hold for a second, lift. Open the menu again and tap the map beside it. Then long-press a piece | the item acts once and no second menu opens; the tap closes the menu, as a click does; the last long press opens a menu, so touch is not stuck |
+| 11 | Modal dialog open, with part of the map still visible: tap, double-tap and long-press that part. Close the dialog, then long-press a piece | nothing happens on the map, also not after the dialog closes; the last long press opens a menu, so touch is not stuck |
+
+Steps 10 and 11 check what 5a-0 could not test without a display: how `TouchSupport` reads "a menu is open" and "a modal dialog blocks the window"
+(DESIGN.md §6, "Which map a touch belongs to"; DECISIONS "Fallback and hit-test details"). Name a dialog that is modal in the steps you give me.
 
 When I paste the results, record them in DECISIONS.md (one entry, "Tier 1 on hardware"), update DESIGN.md §9 rows U2, N3 and N4, and
 fix what is broken before the merge. A result that asks for a design change goes to me first.
