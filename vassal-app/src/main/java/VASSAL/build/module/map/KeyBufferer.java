@@ -211,6 +211,14 @@ public class KeyBufferer extends MouseAdapter implements Buildable, MouseMotionL
     maybeClickPiece = null;
     isLasso = false;
 
+    // A band-select that is still open here has lost its mouse release, as happens when a finger closes a menu on Linux.
+    // Drop it, or the next release would select what is in its box instead of what is being clicked now. Another button
+    // may be pressed during a band-select, so this looks at the button itself.
+    if (selection != null && e.getButton() == MouseEvent.BUTTON1) {
+      repaintSelectionRect();
+      selection = null;
+    }
+
     EventFilter filter = null;
     BandSelectType bandSelect = BandSelectType.NONE; // Start by assuming we're clicking not band-selecting
     final boolean isDeck = (p instanceof Deck); // Make a note for later if we started on a Deck
