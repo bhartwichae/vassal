@@ -100,3 +100,16 @@ Other:
 - [ ] A double tap on a piece whose Action Button opens a menu shows that menu once more, because `MenuDisplayer` also acts on button-1
       releases (MM/MenuDisplayer.java:258-300). Look at it on hardware together with N4.
 - [ ] `TouchSupport.loadSources` would loop forever if reading the services files kept failing with an `IOException`. Very unlikely.
+
+## Review of touch-support..touch-phase5a0 (2027-01-01, Phase 5a-0)
+
+"Details" is DECISIONS.md, "Fallback and hit-test details".
+
+- [ ] Before 5b: `TouchSupport.release` logs a failed `stop()` at debug only, but a failed `detach` is a warning. A native source that could not undo
+      its hooks (DESIGN.md §5.5, native code rule 4) would go unseen. Make it a warning.
+- [ ] Before 5b: only `RuntimeException` and `LinkageError` count as a failure of a source. Another `Error` from `start` or `attach` skips the fallback and
+      leaves `TouchSupport.register`. Decide whether that is right for native code, and say it in the preconditions of Details.
+- [ ] No test makes `stop()` throw during a fallback, or `detach` throw (Details, 6). `IntegrationHarness.Source` needs a switch for each.
+- [ ] No test shows that a pan or pinch is not checked again once it has begun (Details, 3).
+- [ ] `TouchWindowTest` and `TouchFailureTest` cite "Plan a/b/c" and "will be DECISIONS"; these are now items 1, 3 and 2 of Details.
+- [ ] DESIGN.md §5.1 and §6: add a pointer to Details, as earlier phases did for their entries.
