@@ -42,15 +42,17 @@ import VASSAL.touch.api.TouchSource;
 /**
  * Linux Tier 1 (docs/touch/DESIGN.md §5.2): turns the mouse events that X11 emulates from the first finger into touch events.
  *
- * <p>There is one finger, id 0, always with {@code pointerEmulated = true}, because Swing has already received it as mouse events.
+ * <p>There is one finger, id 0, always with {@code pointerEmulated = true}, because Swing gets the same
+ * touch as mouse events. This source sees each of them just before the component does.
  * The source cannot tell a finger from a mouse, so a mouse button counts as a finger too. It only watches: it never consumes,
  * changes or posts a mouse event, and never sees key events.</p>
  *
  * <p>A finger belongs to the window of its DOWN. It ends with an UP when button 1 is released, or with a CANCEL when a drag-and-drop
- * takes over the mouse, when its window is detached, when the source stops, or when button 1 is pressed again although no release was
- * seen (DECISIONS.md, "Tier 1 listens through the toolkit, and when its finger ends").</p>
+ * takes over the mouse, when its window is detached, when the source stops, or when button 1 is pressed again in an attached window
+ * although no release was seen (DECISIONS.md, "Tier 1 listens through the toolkit, and when its finger ends").</p>
  *
- * <p>Preconditions: every method except {@link #probe()} is called on the Swing event thread, and no sink throws. An exception from a
+ * <p>Preconditions: every method except {@link #probe()} is called on the Swing event thread, and no sink throws or calls
+ * back into this source. An exception from a
  * sink would reach AWT while it dispatches the mouse event. The source never reports a failure after {@link #start(Consumer)},
  * because nothing it depends on can fail later.</p>
  */

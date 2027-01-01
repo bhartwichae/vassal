@@ -127,3 +127,11 @@ Both need a change in `touch/integration`, which 5a did not touch:
       `invokeLater`. Only then is it worth stamping Tier 1's events from `MouseEvent.getWhen()` (DECISIONS "Tier 1 listens through the toolkit", 5).
 - [ ] A press that closes an open menu can count as on the map (DECISIONS "With Tier 1, a press that closes a menu can count as on the map"). A fix would
       check for an open menu when the source delivers the DOWN, not when the re-posted event runs. Decide with 5b, where the source has its own thread.
+
+## Review of touch-support..touch-phase5a (2027-01-01, Phase 5a)
+
+- [ ] `LinuxEmulatedPointerSource.DesktopAwt` has no test, because it needs a display. If its `addDragSourceMotionListener` call were missing, `dragDropEnd` would
+      hide that, also on hardware.
+- [ ] No test shows that a source that was stopped and started again still delivers events. The property test restarts it, but checks only that what it sends is valid.
+- [ ] `LinuxEmulatedPointerSourceTest` and `LinuxEmulatedPointerSourcePropertyTest` call some rules "not in the spec". Item 7 of DECISIONS "Tier 1 listens through the
+      toolkit" now has them.

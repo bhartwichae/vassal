@@ -221,7 +221,7 @@ spans and deltas stay finite (real screens are far from that limit; DECISIONS.md
 **Tier 1 is built first** (decision 2026-12-29 "Linux Tier 1 first").
 `LinuxEmulatedPointerSource` listens with one `AWTEventListener` for mouse and mouse-motion events, and keeps only events whose component is inside an attached
 window (amended 2027-01-01, DECISIONS "Tier 1 listens through the toolkit"; the same entry says when its finger ends without a release). It turns button-1 PRESSED, DRAGGED and RELEASED into DOWN, MOVE and UP for touch id 0, with `pointerEmulated = true`
-on every point. It emits nothing that Swing has not already received, so nothing is counted twice: integration ignores
+on every point. It emits nothing that AWT is not delivering to Swing as well (it sees each event just before the component does; integration's re-post restores the order), so nothing is counted twice: integration ignores
 gestures whose mouse equivalent already happened (§6).
 Limits, by evidence: one finger only (Phase 1: the second finger is invisible to Java), so no pan or pinch.
 It cannot tell a finger from a mouse (**UNVERIFIED** whether any `MouseEvent` field differs; risk N3).

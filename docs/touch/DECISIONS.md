@@ -140,7 +140,7 @@ pan and pinch start at 20 px. `Tap` is emitted at once, before a possible `Doubl
 `pointerEmulated = true`, and it registers only under XToolkit. Tier 2 (XI2 through JNA) follows only if Phase 1 unknown 1 allows it.
 The Windows adapter waits for a Windows spike. This reverses the CLAUDE.md order "Windows adapter, then Linux adapter".
 **Why:** Tier 1 needs no native code and no new dependency. It gives tap, double-tap, long press and drag, and it cannot
-count events twice, because it emits nothing Swing has not already seen. There is no Windows evidence to design against.
+count events twice, because it emits nothing that AWT is not delivering to Swing as well (wording corrected 2027-01-01: it sees each event just before the component does). There is no Windows evidence to design against.
 **Cost:** Tier 1 cannot tell a mouse from a finger, so with touch on, the long press and the wider double-tap tolerance also apply to the mouse.
 
 ## 2026-12-29: ArchUnit as a test dependency (Phase 2)
@@ -641,7 +641,8 @@ a map, so toolbars, chat and menus could stop answering to fingers. That would m
    created is `FAILED`. The detail of `UNSUPPORTED_TOOLKIT` names the toolkit class, except for WLToolkit (DESIGN.md §5.4).
 **Why:** §5.2 could not be built as written, and did not say when a finger ends without a release. Until the drag notification of 4 arrives, nothing can go wrong: AWT delivers no
 RELEASED during a drag, so the source sends no UP, and a long press acts only on its END ("Bridge rules" 3).
-**Preconditions:** the methods run on the event thread; the sink does not throw (an exception would reach AWT's dispatch of that mouse event); drags use
+**Preconditions:** the methods run on the event thread; the sink does not throw (an exception would reach AWT's dispatch of that mouse event)
+and does not call back into the source; drags use
 `DragSource.getDefaultDragSource()` (true for VASSAL and Swing's `TransferHandler`).
 **Evidence:** JDK 21.0.2 source (`Container.MouseEventTargetFilter`, `XWindow`, `XDragSourceContextPeer`), read, not run. The methods have the same bytecode in JDK 17, apart from
 two differences in `Toolkit` and `Component` that do not change what they do.
@@ -651,8 +652,8 @@ two differences in `Toolkit` and `Component` that do not change what they do.
 **Status:** accepted by the human with the 5a plan, 2027-01-01. **Phase:** 5 (platform adapters)
 **Depends on:** DESIGN.md §6 "Which map a touch belongs to", check 2; the entry above
 **Decision:** accepted for Tier 1. A press beside an open menu closes it (`BasicPopupMenuUI.MouseGrabber`) before integration checks the DOWN. On Xorg a quick tap on a menu item can do
-so too, because press and release arrive together at lift. So check 2 may pass. A single tap does nothing extra; a hold opens the menu of the piece there, as a right-click does; two
-quick taps can expand a stack.
+so too, because press and release arrive together at lift. So check 2 may pass. A single tap does nothing extra; a hold opens the menu of the piece there, or on empty space centres a map with a `MapCenterer`,
+as a right-click does; two quick taps can expand a stack.
 **Why:** each effect only adds to the mouse's, and no piece moves. A fix belongs in integration (FOLLOWUPS.md).
 **Look again if:** hardware step 10 of 5a shows more than this, or in 5b, where XI2 events can arrive in another order.
 
