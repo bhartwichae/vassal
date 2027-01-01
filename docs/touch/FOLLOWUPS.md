@@ -147,3 +147,10 @@ Both need a change in `touch/integration`, which 5a did not touch:
         `Main.keyboard._lastDeviceIsTouchscreen = () => false`; `disable()` deletes that property; both then call `Main.keyboard._syncEnabled()`.
       - Block the automatic keyboard: restart GNOME Shell once after creating the files (Alt+F2, `r`, Enter), then `gnome-extensions enable no-touch-osk@local`.
       - Restore it: `gnome-extensions disable no-touch-osk@local` (not tested).
+
+## Phase 5a hardware results (2027-01-01)
+
+- [ ] XWayland: touch is stuck after a finger drags a piece, also with touch off (same entry, 1). Check whether the drag seam removes it.
+- [ ] Drag seam: log about 20 ordinary mouse presses on XWayland, some while moving, to test the finger signature (same entry, 3).
+- [ ] Dragging a window by its title bar with a finger did nothing, in both sessions. Check with touch off; the title bar belongs to the window manager.
+- [ ] Hover (the stack viewer) does not work with a finger. The human's idea: show it during a long press, hide it on lift when the menu opens. A design change, for Phase 6.

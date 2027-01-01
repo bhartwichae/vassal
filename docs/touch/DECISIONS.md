@@ -665,3 +665,30 @@ as a right-click does; two quick taps can expand a stack.
 human agrees to a list of what needs it, which version, why, and the alternative on 17. The rule is in CLAUDE.md ("Phases"), the results in DESIGN.md §10.
 **Why:** VASSAL 3.8 promises "Java 17 or later" (README.md:15; `<release>17`, pom.xml:47). Touch is optional and must not raise that for everyone.
 **Result for 5a:** no. It uses only `java.desktop` classes that exist in JDK 17, and changes no pom.
+
+## 2027-01-01: Tier 1 on hardware (Phase 5)
+
+**Status:** result, recorded from the human's runs. **Phase:** 5 (platform adapters), prompt 5a. Raw answers: `phase5a-hardware-results.md`
+**Depends on:** 2027-01-01 Tier 1 listens through the toolkit; 2026-12-30 N1 result; 2026-12-31 Drag seam
+**Result (touch laptop, one module, GNOME 46 on Xorg and Wayland):** tap, double-tap, long press, the modal dialog check and the range check (LOS) work in both sessions. No `Exception`
+in the error log. Touch off (Xorg only) is as before. Step 5 (Action Button menu) was not run: the module has none.
+1. **XWayland, piece drag: touch stays stuck afterwards**, until a mouse click or Alt-Tab. It happens with touch off too, so this code does not cause it. It adds to the N1 result, which
+   said only that the piece does not move. Until the drag seam exists, a finger drag of a piece on XWayland costs the user this recovery step.
+2. **U2:** the Xorg delay is real without `capture-x11.sh`: PRESSED came 155 to 160 ms after `TOUCH_DOWN` in the four touches that lasted longer, and 3 to 4 ms after `TOUCH_UP` in the two
+   shorter ones. So a long press on Xorg needs about 755 ms of contact (155 + 600).
+3. **N3:** no `MouseEvent` field tells a finger from a mouse, but the events just before the PRESSED do in the spike logs. Xorg: a button-1 DRAGGED comes first in 27 of 27 finger presses.
+   XWayland: a MOVED to the same point comes less than 3 ms before in 24 of 24. The mouse did neither, but it was logged only once per session, so this is a candidate for the drag seam, not
+   proof: a mouse pressed while it moves may look the same on XWayland.
+4. **Menu after choosing an item:** the next hold opened a menu in three of three tries in both sessions.
+5. **Step 10b, open menu, tap beside it, hold a piece, choose an item: the command is not applied** ("Disorganized" in the module), in both sessions. With the mouse it is.
+   **Cause:** the finger's RELEASED is lost when its PRESSED closes a menu. Seen on hardware with `MenuSpike` (touch-spike, human, 2027-01-01): 6 of 6 presses on XWayland, and on Xorg 5 of 6
+   logged as lost, the sixth without a release either. `Robot` presses in Xephyr lose none, so a simulated mouse does not show it. `KeyBufferer` then keeps the selection box of that tap, because
+   a press on a piece does not reset `selection`. The jitter of the next hold stretches the box from the tap to the piece, and its release selects what is in the box instead of the piece.
+   **Evidence:** a scratch program with the real `Map`, `KeyBufferer`, `MenuDisplayer`, `PieceMover` and Tier 1 source, driven by `Robot` in Xephyr. Dropping that one release gives the results
+   of 10b and of 10c (no second menu); without the drop neither appears. The selection was empty, or, for a hold on the far side of the piece, **held another piece too, so a
+   command can act on a piece the user did not choose**.
+   **Fix:** `KeyBufferer.mousePressed` drops a box that is still open when button 1 is pressed: that press proves the earlier release was lost. A press of another button
+   does not end the box, because a mouse user may press one during a band-select. **Precondition:** the lost release
+   is followed by a button-1 press on the same map. Step 10c stays as it is (allowed, see "With Tier 1, a press that closes a menu can count as on the map").
+   **Confirmed on hardware** (human, 2027-01-02, Xorg and XWayland): with another unit between the tap and the held piece, "Disorganized" changes only the held piece.
+   **Similar state, checked:** `PieceMover` (`dragBegin`), `LOS_Thread` (`anchor`) and the Tier 1 source (`finger`) start afresh on a press; `RealMouse` is right again at the next release.
