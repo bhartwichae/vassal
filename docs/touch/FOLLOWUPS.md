@@ -76,9 +76,8 @@ is done.
 
 For Phase 5:
 
-- [ ] Tier 1 must send CANCEL when a drag-and-drop starts. From then on AWT gives the view no DRAGGED or RELEASED events (expected
-      from how AWT works; check on hardware), so the recognizer would keep the finger down, and a later tap near that spot could end as a
-      long press and open a menu.
+- [ ] Tier 1 must send CANCEL when a drag-and-drop starts. Built and tested in 5a (DECISIONS "Tier 1 listens through the toolkit", 4); tick it
+      after the hardware check (5a checklist, step 4): that `dragMouseMoved` or `dragDropEnd` really comes for a finger.
 - [ ] Tier 2: a synthetic release is dropped while a real button is down (DECISIONS "Bridge rules", 2). If XI2 events often overtake the
       AWT release, menus and double taps get lost; decide whether to wait for the release instead.
 - [ ] The drag seam (DECISIONS "Drag seam") and N2, a started drag when the second finger lands, are not handled.
@@ -118,3 +117,13 @@ Other:
 - [ ] No test shows that a pan or pinch is not checked again once it has begun (Details, 3).
 - [ ] `TouchWindowTest` and `TouchFailureTest` cite "Plan a/b/c" and "will be DECISIONS"; these are now items 1, 3 and 2 of Details.
 - [ ] DESIGN.md §5.1 and §6: add a pointer to Details, as earlier phases did for their entries.
+
+## Phase 5a, Linux Tier 1 (2027-01-01)
+
+Both need a change in `touch/integration`, which 5a did not touch:
+
+- [ ] A stall of more than 600 ms on the event thread can turn a tap into a long press. The gesture timer ticks the recognizer before the release that is
+      already in the queue gets through (`TouchSupport.WindowTouch.onTimer`). Let the queued input go first, for example by posting the tick once with
+      `invokeLater`. Only then is it worth stamping Tier 1's events from `MouseEvent.getWhen()` (DECISIONS "Tier 1 listens through the toolkit", 5).
+- [ ] A press that closes an open menu can count as on the map (DECISIONS "With Tier 1, a press that closes a menu can count as on the map"). A fix would
+      check for an open menu when the source delivers the DOWN, not when the re-posted event runs. Decide with 5b, where the source has its own thread.
