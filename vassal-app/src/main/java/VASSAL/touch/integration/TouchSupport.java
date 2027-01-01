@@ -21,22 +21,25 @@ import VASSAL.build.module.GlobalOptions;
 import VASSAL.build.module.Map;
 import VASSAL.preferences.Prefs;
 import VASSAL.touch.api.TouchEvent;
+import VASSAL.touch.api.TouchPoint;
 import VASSAL.touch.api.TouchSource;
 import VASSAL.touch.gesture.GestureConfig;
 import VASSAL.touch.gesture.GestureRecognizer;
 
 import java.awt.Component;
+import java.awt.Dialog;
 import java.awt.Point;
 import java.awt.Window;
 import java.util.ArrayList;
-import java.util.Collection;
-import java.util.HashMap;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.OptionalLong;
 import java.util.ServiceConfigurationError;
 import java.util.ServiceLoader;
+import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
@@ -44,7 +47,6 @@ import java.util.function.IntSupplier;
 import java.util.function.LongSupplier;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
-import javax.swing.JLayeredPane;
 import javax.swing.MenuSelectionManager;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
@@ -56,8 +58,8 @@ import org.slf4j.LoggerFactory;
  * Connects a {@link TouchSource} to the maps: the entry point of touch support (DESIGN.md §6).
  *
  * <p>While the global preference {@link #TOUCH_ENABLED} is off, which is the default, it does nothing at all. While it is
- * on, the first map loads the sources and starts the best one that is available (DESIGN.md §5.1). If there is none,
- * or it does not start, that is logged and the maps keep their mouse behaviour.</p>
+ * on, the first map loads the sources and starts the best one that is available (DESIGN.md §5.1). If a source fails, when it starts or
+ * later, the next best one takes its place. If there is none left, that is logged and the maps keep their mouse behaviour.</p>
  *
  * <p>Every method runs on the Swing event thread. The source may deliver its events on any thread.</p>
  */
@@ -120,15 +122,15 @@ public final class TouchSupport {
 
   private final Environment env;
 
-  /** The running source. Null before the first map, and for good if no source could be started. */
+  /** The running source. Null before the first map, and for good once no source is left. */
   private TouchSource source;
-  private boolean sourceChosen;
+  private boolean sourcesLoaded;
 
-  /** The windows of the maps that are showing. */
+  /** The available sources that were not started yet, best first. A source leaves the list when it is tried, so it gets one try. */
+  private final List<TouchSource> untried = new ArrayList<>();
+
+  /** The windows of the maps that are showing, while a source runs. */
   private final java.util.Map<Object, WindowTouch> windows = new LinkedHashMap<>();
-
-  /** When each showing map got its last real mouse press, as a count of presses. No entry if it had none. */
-  private final java.util.Map<Map, Long> lastPresses = new HashMap<>();
 
   /**
    * Creates an instance that nothing else shares.
@@ -181,7 +183,21 @@ public final class TouchSupport {
    * @return true if one of them is such a dialog
    */
   static boolean isBlockedByDialog(Object window, Window... all) {
-    throw new UnsupportedOperationException("stub: isBlockedByDialog"); //NON-NLS
+    for (final Window w : all) {
+      if (w instanceof Dialog && w.isShowing() && ((Dialog) w).isModal() && !isSameOrOwner(w, window)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static boolean isSameOrOwner(Window w, Object window) {
+    for (Object o = window; o instanceof Window; o = ((Window) o).getOwner()) {
+      if (w.equals(o)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private static List<TouchSource> loadSources() {
@@ -208,48 +224,88 @@ public final class TouchSupport {
     return timer::stop;
   }
 
-  /** Chooses and starts a source on the first call. Later calls only tell whether one runs; a failure is final. */
+  /** Loads the sources and starts the best one on the first call. Later calls only tell whether one runs. */
   private boolean sourceRuns() {
-    if (!sourceChosen) {
-      sourceChosen = true;
-      startBest(env.sources().get());
+    if (!sourcesLoaded) {
+      sourcesLoaded = true;
+      findAvailable(env.sources().get());
+      startNext();
     }
     return source != null;
   }
 
-  private void startBest(List<TouchSource> sources) {
-    final List<Probe> probes = new ArrayList<>();
-    Probe best = null;
+  /** Probes every source, once. */
+  private void findAvailable(List<TouchSource> sources) {
+    final List<Probe> unavailable = new ArrayList<>();
     for (final TouchSource s : sources) {
       final Probe p = new Probe(s, probe(s));
-      probes.add(p);
-      if (p.availability().available() && (best == null || isBetter(s, best.source()))) {
-        best = p;
+      if (p.availability().available()) {
+        untried.add(s);
+      }
+      else {
+        unavailable.add(p);
       }
     }
+    untried.sort(Comparator.comparingInt(TouchSource::priority).reversed().thenComparing(TouchSource::id));
 
-    if (probes.isEmpty()) {
-      logger.warn("Touch input is not available: no touch source is installed"); //NON-NLS
-    }
-    else if (best == null || !start(best.source())) {
-      for (final Probe p : probes) {
-        if (!p.equals(best)) {
-          logNotUsed(p.source(), p.availability());
-        }
+    for (final Probe p : unavailable) {
+      final TouchSource.Availability a = p.availability();
+      // if another source can run, only one that is broken, not just unsuitable, needs attention
+      if (untried.isEmpty() || a.reason() == TouchSource.Reason.FAILED) {
+        logger.warn("Touch source {} is not used: {} {}", p.source().id(), a.reason(), a.detail()); //NON-NLS
       }
-    }
-    else {
-      // another source runs, but one that is broken, not just unsuitable, must not go unnoticed
-      for (final Probe p : probes) {
-        if (p.availability().reason() == TouchSource.Reason.FAILED) {
-          logNotUsed(p.source(), p.availability());
-        }
+      else {
+        logger.info("Touch source {} is not used: {} {}", p.source().id(), a.reason(), a.detail()); //NON-NLS
       }
     }
   }
 
-  private static boolean isBetter(TouchSource a, TouchSource b) {
-    return a.priority() != b.priority() ? a.priority() > b.priority() : a.id().compareTo(b.id()) < 0;
+  /**
+   * Starts the best source that was not tried yet and attaches it to every window that shows a map. If it fails on the way, the
+   * next one starts afresh, until one has every window or none is left.
+   */
+  private void startNext() {
+    while (!untried.isEmpty()) {
+      final TouchSource s = untried.remove(0);
+      try {
+        s.start(a -> env.eventThread().execute(() -> onFailure(s, a)));
+        source = s;
+        for (final WindowTouch w : List.copyOf(windows.values())) {
+          attach(w.window, w.targets);
+        }
+        logger.info("Touch input uses {}", s.id()); //NON-NLS
+        return;
+      }
+      catch (RuntimeException | LinkageError e) {
+        logger.warn("Touch source {} failed: {}", s.id(), TouchSource.Reason.FAILED, e); //NON-NLS
+        release(s);
+      }
+    }
+    windows.clear();
+    logger.warn("Touch input is not available: there is no touch source to use"); //NON-NLS
+  }
+
+  /** Handles a source's own failure report. Only the running source can fail, so a second report or a late one does nothing. */
+  private void onFailure(TouchSource s, TouchSource.Availability a) {
+    if (s.equals(source)) {
+      logger.warn("Touch source {} failed: {}", s.id(), a); //NON-NLS
+      release(s);
+      startNext();
+    }
+  }
+
+  /** Ends every gesture, and stops a source that failed. What it sent before, or still sends, goes to closed windows and is ignored. */
+  private void release(TouchSource s) {
+    source = null;
+    for (final WindowTouch w : windows.values()) {
+      w.close();
+    }
+    try {
+      s.stop();
+    }
+    catch (RuntimeException | LinkageError e) {
+      logger.debug("Touch source {} did not stop", s.id(), e); //NON-NLS
+    }
   }
 
   private static TouchSource.Availability probe(TouchSource s) {
@@ -261,38 +317,11 @@ public final class TouchSupport {
     }
   }
 
-  private boolean start(TouchSource s) {
-    try {
-      throw new UnsupportedOperationException("stub: start"); //NON-NLS
-    }
-    catch (RuntimeException | LinkageError e) {
-      logger.warn("Touch source {} is not used: {}", s.id(), TouchSource.Reason.FAILED, e); //NON-NLS
-      stopQuietly(s);
-      return false;
-    }
-  }
-
-  /** Lets a source that failed to start release what it already took. */
-  private static void stopQuietly(TouchSource s) {
-    try {
-      s.stop();
-    }
-    catch (RuntimeException | LinkageError e) {
-      logger.debug("Touch source {} did not stop", s.id(), e); //NON-NLS
-    }
-  }
-
-  private static void logNotUsed(TouchSource s, TouchSource.Availability a) {
-    if (a.available()) {
-      logger.warn("Touch source {} is not used: a better one failed to start", s.id()); //NON-NLS
-    }
-    else {
-      logger.warn("Touch source {} is not used: {} {}", s.id(), a.reason(), a.detail()); //NON-NLS
-    }
-  }
-
   /** Attaches the source to the window that a map is showing in now, and detaches it from one that shows no map any more. */
   private void updateWindow(TouchGestureBridge.Target target) {
+    if (source == null) {
+      return;
+    }
     final Object now = env.windowOf().apply(target.map().getView());
     WindowTouch old = null;
     for (final WindowTouch w : windows.values()) {
@@ -317,20 +346,28 @@ public final class TouchSupport {
       known.targets.add(target);
       return;
     }
-    final WindowTouch w = new WindowTouch(window);
-    w.targets.add(target);
-    windows.put(window, w);
+    final List<TouchGestureBridge.Target> targets = new ArrayList<>();
+    targets.add(target);
+    final TouchSource s = source;
     try {
-      throw new UnsupportedOperationException("stub: attach"); //NON-NLS
+      attach(window, targets);
     }
     catch (RuntimeException | LinkageError e) {
-      logger.warn("Touch source {} could not attach to a window", source.id(), e); //NON-NLS
+      logger.warn("Touch source {} failed: it could not attach to a window", s.id(), e); //NON-NLS
+      release(s);
+      startNext();
     }
+  }
+
+  /** Attaches the running source to a window, with new gesture state. The window is known even if this throws. */
+  private void attach(Object window, List<TouchGestureBridge.Target> targets) {
+    final WindowTouch w = new WindowTouch(window, targets);
+    windows.put(window, w);
+    source.attach(window, e -> env.eventThread().execute(() -> w.route(e)));
   }
 
   private void leave(WindowTouch w, TouchGestureBridge.Target target) {
     w.targets.remove(target);
-    lastPresses.remove(target.map());
     if (!w.targets.isEmpty()) {
       return;
     }
@@ -344,46 +381,90 @@ public final class TouchSupport {
     }
   }
 
-  /** Finds the map at a screen point. Of several, in windows that overlap, the one with the latest real press is on top. */
-  private TouchGestureBridge.Target targetAt(Collection<TouchGestureBridge.Target> targets, Point screen) {
-    TouchGestureBridge.Target found = null;
-    for (final TouchGestureBridge.Target t : targets) {
-      if (isAt(t.map(), screen) && (found == null || lastPress(t) > lastPress(found))) {
-        found = t;
+  /**
+   * Finds the map that a finger at a screen point of a window may act on now (DESIGN.md §6, "Which map a touch belongs to").
+   *
+   * @return the map, or null if there is none there, something is above it, a menu is open or a dialog blocks the window
+   */
+  private TouchGestureBridge.Target targetAt(WindowTouch w, Point screen) {
+    if (env.menuOpen().getAsBoolean() || env.blockedByDialog().test(w.window)) {
+      return null;
+    }
+    for (final TouchGestureBridge.Target t : w.targets) {
+      if (isOnTop(t.map().getView(), screen)) {
+        return t;
       }
     }
-    return found;
+    return null;
   }
 
-  private long lastPress(TouchGestureBridge.Target t) {
-    return lastPresses.getOrDefault(t.map(), 0L);
-  }
-
-  /** Tells whether a map's view is what the user sees at a screen point, inside the map's own panel. */
-  private static boolean isAt(Map map, Point screen) {
-    final JLayeredPane pane = map.getLayeredPane();
+  /** Tells whether a view is the deepest component at a screen point, searched from the root pane of its window. */
+  private static boolean isOnTop(Component view, Point screen) {
+    Component root = view;
+    while (root.getParent() != null && !(root.getParent() instanceof Window)) {
+      root = root.getParent();
+    }
     final Point p = new Point(screen);
-    SwingUtilities.convertPointFromScreen(p, pane);
-    return map.getView().equals(SwingUtilities.getDeepestComponentAt(pane, p.x, p.y));
+    SwingUtilities.convertPointFromScreen(p, root);
+    return view.equals(SwingUtilities.getDeepestComponentAt(root, p.x, p.y));
   }
 
-  /** The gestures of one window. */
+  /** The gestures of one window, from one source. */
   private final class WindowTouch {
     private final Object window;
-    private final List<TouchGestureBridge.Target> targets = new ArrayList<>();
+    private final List<TouchGestureBridge.Target> targets;
     private final TouchGestureBridge bridge =
-      new TouchGestureBridge(p -> targetAt(targets, p), env.eventThread(), env.dragThreshold());
+      new TouchGestureBridge(p -> targetAt(this, p), env.eventThread(), env.dragThreshold());
     private final GestureRecognizer recognizer = new GestureRecognizer(GestureConfig.defaults(), bridge);
-    private Runnable cancelTimer = () -> { };
 
-    WindowTouch(Object window) {
+    /** The ids of the fingers that landed on a map and have not lifted yet. */
+    private final Set<Integer> fingers = new HashSet<>();
+    private Runnable cancelTimer = () -> { };
+    private boolean closed;
+
+    WindowTouch(Object window, List<TouchGestureBridge.Target> targets) {
       this.window = window;
+      this.targets = targets;
     }
 
-    void onEvent(TouchEvent e) {
-      bridge.beforeEvent(e);
-      recognizer.onEvent(e);
+    /** Takes an event from the source. A finger that did not land on a map is ignored until it lifts. */
+    void route(TouchEvent e) {
+      if (closed) {
+        return;
+      }
+      if (e.type() == TouchEvent.Type.DOWN && landsOnMap(e)) {
+        fingers.add(e.changedId());
+      }
+      if (e.type() != TouchEvent.Type.CANCEL && !fingers.contains(e.changedId())) {
+        return;
+      }
+
+      final List<TouchPoint> points = new ArrayList<>();
+      for (final TouchPoint p : e.points()) {
+        if (fingers.contains(p.id())) {
+          points.add(p);
+        }
+      }
+      if (e.type() == TouchEvent.Type.CANCEL) {
+        fingers.clear();
+      }
+      else if (e.type() == TouchEvent.Type.UP) {
+        fingers.remove(e.changedId());
+      }
+
+      final TouchEvent own = new TouchEvent(e.type(), e.changedId(), points, e.timeNanos());
+      bridge.beforeEvent(own);
+      recognizer.onEvent(own);
       setTimer();
+    }
+
+    private boolean landsOnMap(TouchEvent down) {
+      for (final TouchPoint p : down.points()) {
+        if (p.id() == down.changedId()) {
+          return targetAt(this, new Point((int) Math.round(p.x()), (int) Math.round(p.y()))) != null;
+        }
+      }
+      return false;
     }
 
     private void onTimer() {
@@ -402,7 +483,9 @@ public final class TouchSupport {
       }
     }
 
+    /** Ends the gestures, drops what is posted, and ignores every later event. */
     void close() {
+      closed = true;
       cancelTimer.run();
       recognizer.reset();
       bridge.dropPending();

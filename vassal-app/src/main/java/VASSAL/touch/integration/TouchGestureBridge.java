@@ -45,7 +45,8 @@ import org.slf4j.LoggerFactory;
  *
  * <p>It acts only where the mouse events that the OS already sent lack something. Synthetic mouse events go through
  * {@link Map#mouseReleased} only. They are posted to the event thread's queue, not sent at once, and one that is due
- * while a real button is down on the view is dropped (DECISIONS.md, "Bridge rules that DESIGN.md §6 leaves open").</p>
+ * while a real button is down on the view is dropped (DECISIONS.md, "Bridge rules that DESIGN.md §6 leaves open"). So is one that is
+ * due when something covers the map or blocks its window (DESIGN.md §6, "Which map a touch belongs to").</p>
  *
  * <p>Every method runs on the Swing event thread.</p>
  */
@@ -102,7 +103,8 @@ final class TouchGestureBridge implements GestureHandler {
   /**
    * Creates the bridge for one window.
    *
-   * @param targetAt finds the map whose view is at a screen point, or null if there is none
+   * @param targetAt finds the map that a finger at a screen point may act on now, or null if there is none. It is asked when a
+   *                 gesture begins, and again when a synthetic mouse event is due
    * @param eventThread runs a task on the Swing event thread after the current event
    * @param dragThreshold VASSAL's drag threshold in pixels
    */
@@ -195,7 +197,8 @@ final class TouchGestureBridge implements GestureHandler {
 
   /**
    * Posts a synthetic release. The real release must be handled first: a synthetic one before it would end a band-select, or make
-   * PieceMover take the real one for a drop. So it is posted, and not sent if a real button is down by then.
+   * PieceMover take the real one for a drop. So it is posted, and not sent if a real button is down by then, or if the map is no longer
+   * what a finger there would act on.
    */
   private void postRelease(Point screen, int clickCount, boolean popupTrigger, int button) {
     final Target target = targetAt.apply(screen);
@@ -209,6 +212,10 @@ final class TouchGestureBridge implements GestureHandler {
     post(() -> {
       if (target.mouse().isButtonDown()) {
         logger.debug("Synthetic touch release dropped: a mouse button is down"); //NON-NLS
+        return;
+      }
+      if (!target.equals(targetAt.apply(screen))) {
+        logger.debug("Synthetic touch release dropped: the map is covered or blocked"); //NON-NLS
         return;
       }
       if (clickCount == 2 && target.mouse().lastReleaseClickCount() >= 2) {

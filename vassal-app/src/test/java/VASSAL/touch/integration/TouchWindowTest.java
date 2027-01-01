@@ -475,6 +475,8 @@ public class TouchWindowTest {
     twoFingersDown();
 
     pinchOut();
+    // at its begin a pinch has scale 1 (DESIGN.md §3, Pinch), so it takes one more move to zoom
+    h.source.move(2, 230, 50, 30);
 
     assertTrue(zoomer.getZoomFactor() > 1.2, "zoom " + zoomer.getZoomFactor());
   }
