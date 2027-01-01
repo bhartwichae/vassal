@@ -12,6 +12,17 @@ Phase 5 runs in **three sessions**, in this order:
 **Windows is not in this file.** DESIGN.md §5.3 needs a hardware spike first (a Windows 11 touch machine, stock JDK 21, 100% and 150%).
 After the spike, the Windows design is a DESIGN.md amendment you approve, and only then does it get a prompt. 5a and 5c do not wait for it.
 
+**Notes for the Windows spike** (from DECISIONS.md, "Build or reuse"). FastTouch hooks a `JFrame` for `WM_POINTER`, so read it before writing the JNA probe of
+DESIGN.md §5.3 item 3: `https://github.com/andrestubbe/FastTouch/blob/f97f6883ce1b2554ddbd22a02de58997e9d55411/native/FastTouch.cpp`
+(`TouchWndProc`, `initNative`). It is reference only: it has no licence file, so copy nothing. What to take from it, all **UNVERIFIED** on hardware:
+- It replaces the window procedure with `SetWindowLongPtr(GWLP_WNDPROC)` and returns 0 for every `WM_POINTER` down, update and up, so AWT never sees them. That may stop
+  the emulated mouse events. Run the probe both ways, swallowing the messages and passing them on, and log the AWT mouse events each time: this decides mode A or B.
+- It does not check the pointer type, so a pen or any other pointer is swallowed too. The probe must log the type. Passing on everything but touch is
+  no safe answer: Microsoft documents that as undefined ("selectively consumes some pointer input", `WM_POINTERUPDATE`), so the spike has to test a pen or mouse
+  beside a finger (SECURITY_FINDINGS.md, SEC-5). Never call `EnableMouseInPointer`: it works once per process and cannot be undone.
+- It converts physical pixels with `ScreenToClient` and does no scaling. Compare with `xOnScreen` at 150% (§5.3 item 2).
+- Do not copy its design: one window in global variables, found by its title, and polled every 8 ms, so short touches can be missed. VASSAL has several windows.
+
 Run each prompt in a fresh session started in `~/git/vassal` (`/clear` first), so that CLAUDE.md is loaded. Use the main session, not a
 subagent. Start in plan mode (`/plan`) and review the class and test list before any code is written. After you approve the plan,
 accept-edits mode (Shift+Tab) cuts down permission prompts. Use `/effort high` for 5a and 5c (state, threads, native code).
@@ -161,6 +172,13 @@ decision. This is a spike: no VASSAL code, no change under `vassal-app/`.
 1. `docs/touch/DESIGN.md` §5.2 (Tier 2), §6 (the two modes, the drag-and-drop risk with N2), §9 rows U1, U4, N2.
 2. `docs/touch/DECISIONS.md`: "Linux touch input" (Phase 1) §2, §3 and "Still unknown"; "N1 result"; "Drag seam"; "Bridge rules" 2, 7 and 15.
 3. `~/IdeaProjects/touch-spike/`: `PROTOCOL.md`, `TouchSpike.java`, `run-step.sh`, `capture-x11.sh`. Extend these; do not start again. Do not read the raw logs whole.
+4. JogAmp NEWT, a working XI2 touch client for Java (C, mostly BSD 2-clause; DECISIONS.md, "Build or reuse"). Read only these two parts, under
+   `https://github.com/sgothel/jogl/blob/81433daefcba76fe56d19fa008c675e9d2cc44b4/src/newt/native/`:
+   `X11Window.c:1016-1062` (finds the touch device, builds the mask, calls `XISelectEvents`) and `X11Display.c:560-636` (decodes begin, update and end).
+   Use it to check the JNA structs and the call order, and copy no code. It proves less than it seems to:
+   - it selects on a window that NEWT created, so it says nothing about a window that AWT owns. U1 stays open;
+   - it takes the first device with a touch class, which can be a touchpad. The probe must check for a direct touch device;
+   - it never looks at the `emulating` flag, which Q2 and Q5 need.
 Read the XI2 protocol text on touch (delivery, ownership, pointer emulation, who may select `TouchBegin` on a window) and the JNA documentation
 for `Native.getWindowID` before you design the probe. Cite what you rely on. Put no names, paths or other project details into searches.
 

@@ -535,3 +535,27 @@ It cannot log `FAILED` in this case. When `probe` or `start` throws, it does. If
 says "same fallback" as when none is available.
 **Preconditions:** the mouse behaves as today after such a stop, because integration only adds listeners and never takes an event away.
 **Open:** Phase 5 decides whether `TouchSource` needs a stop signal, and whether a failed Tier 2 should fall back to Tier 1.
+
+## 2027-01-01: Build or reuse: no library replaces the recognizer or the adapters (Phase 5)
+
+**Phase:** 5 (platform adapters), checked before 5a. This question belonged in Phase 1; it was asked late.
+**Depends on:** 2026-12-29 JNA deferred to Linux Tier 2 and Windows (Phase 2); 2026-12-29 Clock-free recognizer and its default thresholds (Phase 2)
+**Decision:** keep our own recognizer and write our own adapters. JNA stays the only planned runtime dependency. Two projects are reading
+material for the adapters: JogAmp NEWT (Linux, 5b) and FastTouch (Windows spike). No code is copied from either.
+**Evidence** (web search, then the repositories on 2027-01-01; read, not run; the search was not exhaustive):
+
+| Project | What it is | Why it is not used |
+|---|---|---|
+| libGDX `GestureDetector` (Apache 2.0, active) | tap, long press, pan, pinch, fling; 484 lines | Needs a port: it uses the global `Gdx.input`, libGDX's `Timer` and `Vector2`, which layer rule 2 does not allow. Ours is 456 lines, tested, and replays the Phase 1 captures |
+| JogAmp NEWT (`sgothel/jogl` at `81433da`, mostly BSD 2-clause, active) | XI2 touch in C, through JNI | It selects touch on windows that NEWT creates, not on an AWT window, so it does not answer U1 |
+| FastTouch (`andrestubbe/FastTouch` at `f97f688`, alpha) | `WM_POINTER` on a `JFrame`, through JNI | One window per process, found by its title; VASSAL can have several map windows. The README says MIT, but the repository has no licence file |
+| libjam-mt (last push 2015) | Linux multi-touch | Reads `/dev/input` and needs root |
+| lectureStudio stylus (Apache 2.0, last push 2024) | pen input for Swing on Linux, macOS, Windows | Made for pens; no XI2 touch code found in its Linux part |
+| MT4j (the `mschoettle/mt4j` fork is archived) | a complete multi-touch framework | The application has to be built on it |
+| JavaFX in a `JFXPanel` | touch events in its API | Its input comes through AWT, which has no multi-touch (JDK-8090141) |
+
+**Why:** the hard part of the platform layer is living beside the mouse events that the OS emulates and beside Swing drag-and-drop (U1, N2).
+None of these projects was seen to solve that, so a library would not save the hardware runs. For the recognizer, a port costs about as much as the code it replaces.
+**Preconditions:** before any code is copied after all, check its licence against VASSAL's LGPL and write a new entry. FastTouch
+without a licence file is for reading only.
+**Look again if:** 5b shows that JNA cannot do the XI2 selection, or a maintained Swing touch library appears.
