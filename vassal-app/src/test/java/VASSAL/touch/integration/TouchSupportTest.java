@@ -202,9 +202,12 @@ public class TouchSupportTest {
     assertMouseStillWorks(t);
   }
 
-  /** DESIGN.md §5.1 and DECISIONS "A source that stops later": start throws, so no lower source is tried. */
+  /**
+   * DESIGN.md §5.1, "The source fails", and DECISIONS "A touch belongs to a window, and a source can report failure":
+   * start throws, so the lower source takes over.
+   */
   @Test
-  public void startThrowingFallsBackWithoutTryingALowerSource() {
+  public void startThrowingFallsBackToTheLowerSource() {
     final IntegrationHarness.TestMap t = oneMap();
     final IntegrationHarness.Source low = h.new Source("a", 0);
     h.source.startThrows = true;
@@ -213,8 +216,9 @@ public class TouchSupportTest {
     assertDoesNotThrow(() -> h.support(t));
 
     assertEquals(1, h.source.starts);
-    assertEquals(0, low.starts);
-    assertEquals(0, h.source.attachCalls + low.attachCalls);
+    assertEquals(1, low.starts);
+    assertEquals(0, h.source.attachCalls);
+    assertEquals(List.of("window"), low.attached);
     assertMouseStillWorks(t);
   }
 
