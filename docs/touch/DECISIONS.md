@@ -600,3 +600,19 @@ there is no option to turn it on anyway.
 **Why:** the XI2 protocol delivers a touch to a window as a touch if a client selected touch there, and as a pointer event only otherwise. Integration ignores fingers that are not on
 a map, so toolbars, chat and menus could stop answering to fingers. That would make touch worse than having it off.
 **Look again if:** mode B is built for the whole window and not only for the map.
+
+## 2027-01-01: Fallback and hit-test details (Phase 5)
+
+**Status:** accepted by the human with the 5a-0 plan, 2027-01-01. **Phase:** 5 (platform adapters), built in 5a-0
+**Depends on:** 2027-01-01 A touch belongs to a window, and a source can report failure (Phase 5); DESIGN.md §5.1 and §6 "Which map a touch belongs to"
+**Decision:**
+1. A source that fails while it takes over is handled like any other failed one: it is stopped, and the next lower source starts afresh on all current windows. This goes on until one
+   source has every window or none is left. Each source is tried at most once, so none gets a window twice.
+2. Every source is probed once, when touch is first used. A later fallback uses that answer. A source that is no longer available by then throws from `start`, which is a failure too.
+3. Pan and pinch run the three checks of §6 when they begin. If one fails, that whole gesture does nothing, also if the obstacle goes away before it ends. Once begun, they are not checked again.
+4. The root pane is found as the topmost ancestor of the map view below its `Window`. This is the same component as the frame's root pane.
+5. With no source left, the listeners that integration added to the map views stay and do nothing. Maps added later get none.
+6. An exception from `detach` is logged only. It is no failure: §3 names `start`, `attach` and `onFailure`.
+**Why:** §5.1 and §6 do not say what happens in these cases. Each choice prefers no touch action over one on the wrong map.
+**Preconditions:** 1 holds if `start`, `attach` and `stop` return. 4 holds for Swing windows, where the root pane is the only child of the window.
+**Not tested:** the production readers of "menu open" and "all windows" (`TouchSupport.INSTANCE`) need a display. The rule for dialogs itself is tested with mocks.

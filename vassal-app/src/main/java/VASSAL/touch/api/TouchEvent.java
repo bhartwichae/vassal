@@ -23,11 +23,13 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * A change to the set of fingers on the touch surface, as delivered by a {@link TouchSource}.
+ * A change to the set of fingers that touch one window, as delivered by a {@link TouchSource} to that window's sink.
+ * The event does not name the window, and touches of other windows are not in it. A source may use the same touch id in two
+ * windows at the same time.
  *
  * @param type what changed
  * @param changedId id of the finger that changed; {@code -1} for {@link Type#CANCEL}
- * @param points every active finger after the change; for {@link Type#UP} it still contains the lifted
+ * @param points every active finger of the window after the change; for {@link Type#UP} it still contains the lifted
  *               finger with its last position
  * @param timeNanos event time on the {@code System.nanoTime()} base
  */
@@ -41,7 +43,7 @@ public record TouchEvent(Type type, int changedId, List<TouchPoint> points, long
     MOVE,
     /** A finger was lifted. */
     UP,
-    /** Every active touch is cancelled, for example because the window lost the touch or the OS took it over. */
+    /** Every active touch of the window is cancelled, for example because it lost the touch or the OS took it over. */
     CANCEL
   }
 

@@ -25,7 +25,8 @@ import java.util.function.Consumer;
 import java.util.function.LongConsumer;
 
 /**
- * A {@link TouchSource} for tests. It sends scripted, timed events to the sink given to {@link #start(Consumer)}.
+ * A {@link TouchSource} for tests. It sends scripted, timed events to the sink of the
+ * attached window, one window at a time.
  *
  * <pre>
  * FakeTouchSource.script().down(1, 10, 10).at(0).move(1, 40, 10).at(50).up(1).at(80).tick(700)
@@ -36,9 +37,9 @@ import java.util.function.LongConsumer;
  */
 public final class FakeTouchSource implements TouchSource {
 
-  private Consumer<TouchEvent> sink;
+  private boolean started;
+  private final Map<Object, Consumer<TouchEvent>> sinks = new LinkedHashMap<>();
   private final Map<Integer, TouchPoint> active = new LinkedHashMap<>();
-  private final List<Object> attached = new ArrayList<>();
   private long lastTime;
 
   /**
@@ -66,18 +67,29 @@ public final class FakeTouchSource implements TouchSource {
   }
 
   @Override
-  public void start(Consumer<TouchEvent> sink) {
-    this.sink = sink;
+  public void start(Consumer<Availability> onFailure) {
+    started = true; // it never fails
   }
 
   @Override
-  public void attach(Object awtWindow) {
-    attached.add(awtWindow);
+  public void attach(Object awtWindow, Consumer<TouchEvent> sink) {
+    if (!started) {
+      throw new IllegalStateException("not started");
+    }
+    sinks.put(awtWindow, sink);
   }
 
   @Override
   public void detach(Object awtWindow) {
-    attached.remove(awtWindow);
+    // clear first, so a sink that throws cannot make a second detach() or stop() send CANCEL again
+    final Consumer<TouchEvent> sink = sinks.remove(awtWindow);
+    final List<TouchPoint> down = List.copyOf(active.values());
+    if (sink != null) {
+      active.clear();
+      if (!down.isEmpty()) {
+        sink.accept(new TouchEvent(TouchEvent.Type.CANCEL, -1, down, lastTime));
+      }
+    }
   }
 
   /**
@@ -86,36 +98,33 @@ public final class FakeTouchSource implements TouchSource {
    * @return a copy of the attached windows
    */
   public List<Object> attached() {
-    return List.copyOf(attached);
+    return List.copyOf(sinks.keySet());
   }
 
   @Override
   public void stop() {
-    // clear first, so a sink that throws cannot make a second stop() send CANCEL again
-    final Consumer<TouchEvent> s = sink;
-    final List<TouchPoint> down = List.copyOf(active.values());
-    active.clear();
-    sink = null;
-    if (s != null && !down.isEmpty()) {
-      s.accept(new TouchEvent(TouchEvent.Type.CANCEL, -1, down, lastTime));
+    started = false;
+    for (final Object window : attached()) {
+      detach(window);
     }
   }
 
   /**
-   * Sends a script through the sink given to {@link #start(Consumer)}.
+   * Sends a script to the sink of the attached window.
    *
    * @param script the events and ticks to send
    * @param ticks receives the scripted tick times, in nanoseconds
-   * @throws IllegalStateException if the source is not started
+   * @throws IllegalStateException unless exactly one window is attached
    */
   public void play(Script script, LongConsumer ticks) {
-    if (sink == null) {
-      throw new IllegalStateException("not started");
+    if (sinks.size() != 1) {
+      throw new IllegalStateException("attached windows: " + sinks.keySet());
     }
-    script.play(this::send, ticks);
+    final Consumer<TouchEvent> sink = sinks.values().iterator().next();
+    script.play(e -> send(sink, e), ticks);
   }
 
-  private void send(TouchEvent e) {
+  private void send(Consumer<TouchEvent> sink, TouchEvent e) {
     switch (e.type()) {
     case DOWN:
     case MOVE:

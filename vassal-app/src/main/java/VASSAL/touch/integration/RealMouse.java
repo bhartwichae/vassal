@@ -32,28 +32,12 @@ final class RealMouse extends MouseAdapter {
   private static final int ANY_BUTTON =
     InputEvent.BUTTON1_DOWN_MASK | InputEvent.BUTTON2_DOWN_MASK | InputEvent.BUTTON3_DOWN_MASK;
 
-  private final Runnable onPress;
   private boolean buttonDown;
   private int lastReleaseClickCount;
-
-  /** Creates a listener that only keeps the state. */
-  RealMouse() {
-    this(() -> { });
-  }
-
-  /**
-   * Creates a listener.
-   *
-   * @param onPress runs on each real press
-   */
-  RealMouse(Runnable onPress) {
-    this.onPress = onPress;
-  }
 
   @Override
   public void mousePressed(MouseEvent e) {
     buttonDown = true;
-    onPress.run();
   }
 
   @Override

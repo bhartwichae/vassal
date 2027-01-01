@@ -81,8 +81,6 @@ For Phase 5:
       long press and open a menu.
 - [ ] Tier 2: a synthetic release is dropped while a real button is down (DECISIONS "Bridge rules", 2). If XI2 events often overtake the
       AWT release, menus and double taps get lost; decide whether to wait for the release instead.
-- [ ] Tier 2: overlapping map windows with no real press yet use the window attached first (DECISIONS "Bridge rules", 15).
-- [ ] A failed Tier 2 does not fall back to Tier 1, and a source cannot say that it stopped (DECISIONS "A source that stops later").
 - [ ] The drag seam (DECISIONS "Drag seam") and N2, a started drag when the second finger lands, are not handled.
 
 Other:
@@ -107,3 +105,16 @@ Other:
 
 - [ ] `journal.md`, Overview: update the architecture to describe the implemented design once completed, including an
       ASCII-based diagram.
+
+## Review of touch-support..touch-phase5a0 (2027-01-01, Phase 5a-0)
+
+"Details" is DECISIONS.md, "Fallback and hit-test details".
+
+- [ ] Before 5b: `TouchSupport.release` logs a failed `stop()` at debug only, but a failed `detach` is a warning. A native source that could not undo
+      its hooks (DESIGN.md §5.5, native code rule 4) would go unseen. Make it a warning.
+- [ ] Before 5b: only `RuntimeException` and `LinkageError` count as a failure of a source. Another `Error` from `start` or `attach` skips the fallback and
+      leaves `TouchSupport.register`. Decide whether that is right for native code, and say it in the preconditions of Details.
+- [ ] No test makes `stop()` throw during a fallback, or `detach` throw (Details, 6). `IntegrationHarness.Source` needs a switch for each.
+- [ ] No test shows that a pan or pinch is not checked again once it has begun (Details, 3).
+- [ ] `TouchWindowTest` and `TouchFailureTest` cite "Plan a/b/c" and "will be DECISIONS"; these are now items 1, 3 and 2 of Details.
+- [ ] DESIGN.md §5.1 and §6: add a pointer to Details, as earlier phases did for their entries.
