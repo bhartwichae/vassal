@@ -76,9 +76,8 @@ is done.
 
 For Phase 5:
 
-- [ ] Tier 1 must send CANCEL when a drag-and-drop starts. From then on AWT gives the view no DRAGGED or RELEASED events (expected
-      from how AWT works; check on hardware), so the recognizer would keep the finger down, and a later tap near that spot could end as a
-      long press and open a menu.
+- [ ] Tier 1 must send CANCEL when a drag-and-drop starts. Built and tested in 5a (DECISIONS "Tier 1 listens through the toolkit", 4); tick it
+      after the hardware check (5a checklist, step 4): that `dragMouseMoved` or `dragDropEnd` really comes for a finger.
 - [ ] Tier 2: a synthetic release is dropped while a real button is down (DECISIONS "Bridge rules", 2). If XI2 events often overtake the
       AWT release, menus and double taps get lost; decide whether to wait for the release instead.
 - [ ] The drag seam (DECISIONS "Drag seam") and N2, a started drag when the second finger lands, are not handled.
@@ -118,3 +117,43 @@ Other:
 - [ ] No test shows that a pan or pinch is not checked again once it has begun (Details, 3).
 - [ ] `TouchWindowTest` and `TouchFailureTest` cite "Plan a/b/c" and "will be DECISIONS"; these are now items 1, 3 and 2 of Details.
 - [ ] DESIGN.md §5.1 and §6: add a pointer to Details, as earlier phases did for their entries.
+
+## Phase 5a, Linux Tier 1 (2027-01-01)
+
+Both need a change in `touch/integration`, which 5a did not touch:
+
+- [ ] A stall of more than 600 ms on the event thread can turn a tap into a long press. The gesture timer ticks the recognizer before the release that is
+      already in the queue gets through (`TouchSupport.WindowTouch.onTimer`). Let the queued input go first, for example by posting the tick once with
+      `invokeLater`. Only then is it worth stamping Tier 1's events from `MouseEvent.getWhen()` (DECISIONS "Tier 1 listens through the toolkit", 5).
+- [ ] A press that closes an open menu can count as on the map (DECISIONS "With Tier 1, a press that closes a menu can count as on the map"). A fix would
+      check for an open menu when the source delivers the DOWN, not when the re-posted event runs. Decide with 5b, where the source has its own thread.
+
+## Review of touch-support..touch-phase5a (2027-01-01, Phase 5a)
+
+- [ ] `LinuxEmulatedPointerSource.DesktopAwt` has no test, because it needs a display. If its `addDragSourceMotionListener` call were missing, `dragDropEnd` would
+      hide that, also on hardware.
+- [ ] No test shows that a source that was stopped and started again still delivers events. The property test restarts it, but checks only that what it sends is valid.
+- [ ] `LinuxEmulatedPointerSourceTest` and `LinuxEmulatedPointerSourcePropertyTest` call some rules "not in the spec". Item 7 of DECISIONS "Tier 1 listens through the
+      toolkit" now has them.
+
+## GNOME on-screen keyboard on touch (2027-01-01, Phase 5a hardware testing)
+
+- [ ] On Ubuntu with GNOME Shell 46 on Xorg, the on-screen keyboard appears when a VASSAL map is touched, although the accessibility screen keyboard is off.
+      GNOME shows it in "touch mode" when the last input device is the touchscreen. Check whether it also happens with touch support off, and whether
+      VASSAL can prevent it (not investigated).
+      Workaround for one machine, a local extension in `~/.local/share/gnome-shell/extensions/no-touch-osk@local/`:
+      - `metadata.json`: `{"uuid": "no-touch-osk@local", "name": "No touch on-screen keyboard", "description": "Stops the keyboard appearing automatically on touch", "shell-version": ["46"]}`
+      - `extension.js`: a default-exported class that imports `Main` from `resource:///org/gnome/shell/ui/main.js`. `enable()` sets
+        `Main.keyboard._lastDeviceIsTouchscreen = () => false`; `disable()` deletes that property; both then call `Main.keyboard._syncEnabled()`.
+      - Block the automatic keyboard: restart GNOME Shell once after creating the files (Alt+F2, `r`, Enter), then `gnome-extensions enable no-touch-osk@local`.
+      - Restore it: `gnome-extensions disable no-touch-osk@local` (not tested).
+
+## Phase 5a hardware results (2027-01-01)
+
+- [ ] XWayland: touch is stuck after a finger drags a piece, also with touch off (same entry, 1). Check whether the drag seam removes it.
+- [ ] Drag seam: log about 20 ordinary mouse presses on XWayland, some while moving, to test the finger signature (same entry, 3).
+- [ ] Dragging a window by its title bar with a finger did nothing, in both sessions. Check with touch off; the title bar belongs to the window manager.
+- [ ] Hover (the stack viewer) does not work with a finger. The human's idea: show it during a long press, hide it on lift when the menu opens. A design change, for Phase 6.
+- [ ] A hold while a menu is open only closes it, because the release is lost (DECISIONS "Tier 1 on hardware", 4). Could the touch layer open the next menu without that release?
+- [ ] After a finger closed a menu, a real right-click on a piece still meets the old selection box (`KeyBufferer.mousePressed` drops it for button 1 only).
+- [ ] `KeyBuffererTest.buttonThreePressDuringBandSelectKeepsItOpen` checks `contains(inside)`; the exact selection would be stricter.

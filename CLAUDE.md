@@ -35,6 +35,10 @@ must mean adding one adapter module and touching nothing else.
 6. Preferences and UX polish.
 Prompts for each phase live in `docs/touch/prompts/`.
 
+**Java gate, before every phase** (human, 2027-01-01): check whether the phase's plan needs anything above JDK 17, to compile, to run, or through a
+new dependency. The plan states the result, also when it is "no". If it needs more, stop and ask the human before any code is written, and list:
+what needs it, which version, why, and what the alternative on 17 is. Results per phase: DESIGN.md §10.
+
 ## Architecture (hard rules)
 Three layers. Dependencies point downward only.
 
@@ -53,7 +57,7 @@ An ArchUnit (or equivalent) test must enforce these rules. A change that
 breaks it is wrong, not the test.
 
 ## Conventions
-- Java 17 language level unless pom.xml says otherwise (verify).
+- Java 17 language level and APIs (`version.java.release`, pom.xml:47). More than that only through the Java gate (Phases).
 - Follow existing VASSAL code style, Checkstyle config, and license headers.
   Check pom.xml and CONTRIBUTING / developer's guide for exact rules; do not
   guess.

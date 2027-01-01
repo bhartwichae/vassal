@@ -140,7 +140,7 @@ pan and pinch start at 20 px. `Tap` is emitted at once, before a possible `Doubl
 `pointerEmulated = true`, and it registers only under XToolkit. Tier 2 (XI2 through JNA) follows only if Phase 1 unknown 1 allows it.
 The Windows adapter waits for a Windows spike. This reverses the CLAUDE.md order "Windows adapter, then Linux adapter".
 **Why:** Tier 1 needs no native code and no new dependency. It gives tap, double-tap, long press and drag, and it cannot
-count events twice, because it emits nothing Swing has not already seen. There is no Windows evidence to design against.
+count events twice, because it emits nothing that AWT is not delivering to Swing as well (wording corrected 2027-01-01: it sees each event just before the component does). There is no Windows evidence to design against.
 **Cost:** Tier 1 cannot tell a mouse from a finger, so with touch on, the long press and the wider double-tap tolerance also apply to the mouse.
 
 ## 2026-12-29: ArchUnit as a test dependency (Phase 2)
@@ -489,8 +489,9 @@ fingers (Phase 4)
    Never a main-button release with `clickCount=1`, because `PieceMover` drops on it even without a press (`releaseWithoutPressDrops`).
 2. Order: the real release must be handled completely before the synthetic one. Otherwise the synthetic release resolves an open band-select
    (`buttonThreeReleaseDuringBandSelectResolvesIt`), or clears `PieceMover.dragBegin` (MM/PieceMover.java:1373), so that the real release
-   then drops. Tier 1 meets this: it sees the release as a listener on the view and integration re-posts its event, so the gesture runs
-   after that AWT event is finished. Tier 2 may not: XI2 events come over another connection and can overtake the AWT release.
+   then drops. Tier 1 meets this: it sees the release before the view's listeners do, but integration re-posts its event with `invokeLater`,
+   so the gesture runs after that AWT event is finished (reason corrected 2027-01-01). Precondition: no listener of that release opens a modal
+   dialog. If one does, the gesture runs while the dialog is open, and the dialog check drops its synthetic event. Tier 2 may not: XI2 events come over another connection and can overtake the AWT release.
    Guard for both: a posted synthetic event is dropped if a real mouse button is down on that view when it is due. This also covers a new press
    that arrives in between. The cost is that Tier 2 may lose a menu or a double tap; Phase 5 decides whether it should wait instead.
 3. Long press after movement: `LongPress(END)` sends nothing if the finger was ever more than VASSAL's drag threshold
@@ -616,3 +617,84 @@ a map, so toolbars, chat and menus could stop answering to fingers. That would m
 **Why:** §5.1 and §6 do not say what happens in these cases. Each choice prefers no touch action over one on the wrong map.
 **Preconditions:** 1 holds if `start`, `attach` and `stop` return. 4 holds for Swing windows, where the root pane is the only child of the window.
 **Not tested:** the production readers of "menu open" and "all windows" (`TouchSupport.INSTANCE`) need a display. The rule for dialogs itself is tested with mocks.
+
+## 2027-01-01: Tier 1 listens through the toolkit, and when its finger ends (Phase 5)
+
+**Status:** accepted by the human with the 5a plan, 2027-01-01. **Phase:** 5 (platform adapters)
+**Depends on:** 2026-12-29 Linux Tier 1 first (Phase 2); 2026-12-31 Bridge rules that DESIGN.md §6 leaves open, 2 and 3 (Phase 4); 2027-01-01 A touch belongs to a window (Phase 5)
+**Decision:**
+1. One `AWTEventListener` (mouse and mouse-motion masks) replaces the listeners on "each attached window's map views" of DESIGN.md §5.2. `attach` names only a
+   window, and rule 3 hides which component is a map. A mouse listener on every component would take events from their parents.
+2. An event belongs to the nearest `Window` at or above its component, the component included. A dialog owned by a map window is a window of its own.
+3. Button 1 only. DRAGGED counts if button 1 is in `getModifiersEx()`, because X11 gives it no button. An event in another window than the finger's gives
+   nothing, except a PRESSED in an attached window (4).
+4. CANCEL is sent on a second button-1 PRESSED in an attached window (then DOWN), on `detach` of the finger's window and `stop`, and on the first `dragMouseMoved` or
+   `dragDropEnd` of each drag. Later notifications of that drag (same `DragSourceContext`) are ignored, because `dragDropEnd` can come after the next finger is down.
+   The first one counts also if no finger is down then. `dragEnter` and `dragOver` are not used: `dragMouseMoved` comes before them. CANCEL carries the finger's last position and the time at which it is sent; ignored events do not change that position.
+5. Events are stamped on receipt. A stall of more than 600 ms on the event thread between press and release can make a tap a long press. `getWhen()` would not
+   prevent that while integration's timer ticks ahead of queued input.
+6. No `platform.awt` package yet: nothing is shared. No class is directly in `VASSAL.touch.platform`, so the residual of rules 5 and 7 (2026-12-30 "Threat model for the
+   layer rules", 4) stays empty. A test loads the services file, which ArchUnit cannot see.
+7. Wrong calls: `start` while started, or while `probe()` is not available, and `attach` before `start` or after `stop` throw `IllegalStateException`. A stopped source may be
+   started again, and `stop` also cleans up after a `start` that threw halfway. `onFailure` is never called. `attach` of an attached window acts as
+   `detach`, then `attach`. `detach` of an unknown window does nothing. A toolkit that cannot be
+   created is `FAILED`. The detail of `UNSUPPORTED_TOOLKIT` names the toolkit class, except for WLToolkit (DESIGN.md §5.4).
+**Why:** §5.2 could not be built as written, and did not say when a finger ends without a release. Until the drag notification of 4 arrives, nothing can go wrong: AWT delivers no
+RELEASED during a drag, so the source sends no UP, and a long press acts only on its END ("Bridge rules" 3).
+**Preconditions:** the methods run on the event thread; the sink does not throw (an exception would reach AWT's dispatch of that mouse event)
+and does not call back into the source; drags use
+`DragSource.getDefaultDragSource()` (true for VASSAL and Swing's `TransferHandler`).
+**Evidence:** JDK 21.0.2 source (`Container.MouseEventTargetFilter`, `XWindow`, `XDragSourceContextPeer`), read, not run. The methods have the same bytecode in JDK 17, apart from
+two differences in `Toolkit` and `Component` that do not change what they do.
+
+## 2027-01-01: With Tier 1, a press that closes a menu can count as on the map (Phase 5)
+
+**Status:** accepted by the human with the 5a plan, 2027-01-01. **Phase:** 5 (platform adapters)
+**Depends on:** DESIGN.md §6 "Which map a touch belongs to", check 2; the entry above
+**Decision:** accepted for Tier 1. A press beside an open menu closes it (`BasicPopupMenuUI.MouseGrabber`) before integration checks the DOWN. On Xorg a quick tap on a menu item can do
+so too, because press and release arrive together at lift. So check 2 may pass. A single tap does nothing extra; a hold opens the menu of the piece there, or on empty space centres a map with a `MapCenterer`,
+as a right-click does; two quick taps can expand a stack.
+**Correction (hardware, 2027-01-01):** on Linux a hold that closes a menu opens none. Its release is lost, so the long press has no END ("Tier 1 on hardware", 4 and 5). The user holds again.
+**Why:** each effect only adds to the mouse's, and no piece moves. A fix belongs in integration (FOLLOWUPS.md).
+**Look again if:** hardware step 10 of 5a shows more than this, or in 5b, where XI2 events can arrive in another order.
+
+## 2027-01-01: No phase needs more than JDK 17 without the human's approval (Phase 5)
+
+**Status:** decided by the human, 2027-01-01. **Phase:** 5 (platform adapters), and every later phase
+**Depends on:** 2026-12-29 JNA deferred to Linux Tier 2 and Windows (Phase 2)
+**Decision:** before a phase starts, its plan says whether it needs anything above JDK 17: to compile, to run, or through a new dependency. If it does, no code is written until the
+human agrees to a list of what needs it, which version, why, and the alternative on 17. The rule is in CLAUDE.md ("Phases"), the results in DESIGN.md §10.
+**Why:** VASSAL 3.8 promises "Java 17 or later" (README.md:15; `<release>17`, pom.xml:47). Touch is optional and must not raise that for everyone.
+**Result for 5a:** no. It uses only `java.desktop` classes that exist in JDK 17, and changes no pom.
+
+## 2027-01-01: Tier 1 on hardware (Phase 5)
+
+**Status:** result, recorded from the human's runs. **Phase:** 5 (platform adapters), prompt 5a. Raw answers: `phase5a-hardware-results.md`
+**Depends on:** 2027-01-01 Tier 1 listens through the toolkit; 2026-12-30 N1 result; 2026-12-31 Drag seam
+**Result (touch laptop, one module, GNOME 46 on Xorg and Wayland):** tap, double-tap, long press, the modal dialog check and the range check (LOS) work in both sessions. No `Exception`
+in the error log. Touch off (Xorg only) is as before. Step 5 (Action Button menu) was not run: the module has none.
+1. **XWayland, piece drag: touch stays stuck afterwards**, until a mouse click or Alt-Tab. It happens with touch off too, so this code does not cause it. It adds to the N1 result, which
+   said only that the piece does not move. Until the drag seam exists, a finger drag of a piece on XWayland costs the user this recovery step.
+2. **U2:** the Xorg delay is real without `capture-x11.sh`: PRESSED came 155 to 160 ms after `TOUCH_DOWN` in the four touches that lasted longer, and 3 to 4 ms after `TOUCH_UP` in the two
+   shorter ones. So a long press on Xorg needs about 755 ms of contact (155 + 600).
+3. **N3:** no `MouseEvent` field tells a finger from a mouse, but the events just before the PRESSED do in the spike logs. Xorg: a button-1 DRAGGED comes first in 27 of 27 finger presses.
+   XWayland: a MOVED to the same point comes less than 3 ms before in 24 of 24. The mouse did neither, but it was logged only once per session, so this is a candidate for the drag seam, not
+   proof: a mouse pressed while it moves may look the same on XWayland.
+4. **Menu after choosing an item:** the next hold opened a menu in three of three tries in both sessions (human, in chat). A hold on the next piece **while the menu is still open** only closes the
+   menu and selects that piece (step 10c, both sessions; the first report of step 3 on Xorg was most likely the same). So holding piece after piece opens a menu every second time.
+5. **Step 10b, open menu, tap beside it, hold a piece, choose an item: the command is not applied** ("Disorganized" in the module), in both sessions. With the mouse it is.
+   **Cause:** the finger's RELEASED is lost when its PRESSED closes a menu. Seen on hardware with `MenuSpike` (touch-spike, human, 2027-01-01): 6 of 6 presses on XWayland (two later ones, made while closing
+   the window and perhaps with the mouse, got theirs), and on Xorg 5 of 6
+   logged as lost, the sixth without a release either. `Robot` presses in Xephyr lose none, so a simulated mouse does not show it. `KeyBufferer` then keeps the selection box of that tap, because
+   a press on a piece does not reset `selection`. The jitter of the next hold stretches the box from the tap to the piece, and its release selects what is in the box instead of the piece.
+   **Evidence:** a scratch program with the real `Map`, `KeyBufferer`, `MenuDisplayer`, `PieceMover` and Tier 1 source, driven by `Robot` in Xephyr. Dropping that one release gives the results
+   of 10b and of 10c (no second menu); without the drop neither appears. The selection was empty, or, for a hold on the far side of the piece, **held another piece too, so a
+   command can act on a piece the user did not choose**.
+   **Fix:** `KeyBufferer.mousePressed` drops a box that is still open when button 1 is pressed: that press proves the earlier release was lost. A press of another button
+   does not end the box, because a mouse user may press one during a band-select. **Precondition:** the lost release
+   is followed by a button-1 press that reaches `KeyBufferer` of the same map (not while another listener, such as the LOS thread, has the map's mouse). Step 10c stays as it is (4).
+   **This also changes one case for mouse-only users**, touch off included: `Map.mouseReleased` does not forward a release outside the map view. Drag a box past the map's edge, let go there, then
+   click a piece: before, the click resolved the old box; now it selects the piece. Found by reading (review, 2027-01-02), not run. **Accepted by the human, 2027-01-02.**
+   **Confirmed on hardware** (human, 2027-01-02, Xorg and XWayland): with another unit between the tap and the held piece, "Disorganized" changes only the held piece.
+   **Similar state, checked:** `PieceMover` (`dragBegin`), `LOS_Thread` (`anchor`) and the Tier 1 source (`finger`) start afresh on a press (`dragBegin` not with Shift,
+   Ctrl or a second click; no harm found); `RealMouse` is right again at the next release.

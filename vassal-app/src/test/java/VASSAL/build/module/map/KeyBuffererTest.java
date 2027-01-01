@@ -19,6 +19,8 @@ package VASSAL.build.module.map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -383,5 +385,114 @@ public class KeyBuffererTest {
       MouseEvent.BUTTON3));
 
     assertEquals(List.of(a), selected());
+  }
+
+  private MouseEvent drag(int x, int y) {
+    return mouse(MouseEvent.MOUSE_DRAGGED, x, y, InputEvent.BUTTON1_DOWN_MASK, 0, false, MouseEvent.NOBUTTON);
+  }
+
+  /**
+   * Lost release, rule 1: a button-1 press ends a band-select left open by an
+   * earlier press whose release never arrived (on Linux, a press that closes a
+   * popup menu).
+   */
+  @Test
+  public void buttonOnePressDropsBandSelectWithLostRelease() {
+    piece(100, 100);
+    kb.mousePressed(press(20, 20, 0));
+    assertNotNull(kb.selection);
+
+    kb.mousePressed(press(100, 100, 0));
+
+    assertNull(kb.selection);
+  }
+
+  /** Lost release, rule 2: a small drag on a piece afterwards selects exactly that piece. */
+  @Test
+  public void smallDragOnPieceAfterLostReleaseSelectsOnlyThatPiece() {
+    final BasicPiece a = piece(100, 100);
+    kb.mousePressed(press(20, 200, 0));
+
+    kb.mousePressed(press(100, 100, 0));
+    kb.mouseDragged(drag(100 - (THRESHOLD - 1), 100));
+    kb.mouseReleased(release(100 - (THRESHOLD - 1), 100, 0));
+
+    assertEquals(List.of(a), selected());
+  }
+
+  /** Lost release, rule 3: a box from the old press would hold another piece and the pressed one. */
+  @Test
+  public void lostReleaseBoxHoldingBothPiecesSelectsOnlyPressedPiece() {
+    final BasicPiece a = piece(100, 100);
+    piece(60, 60);
+    kb.mousePressed(press(20, 20, 0));
+
+    kb.mousePressed(press(100, 100, 0));
+    kb.mouseDragged(drag(105, 105));
+    kb.mouseReleased(release(105, 105, 0));
+
+    assertEquals(List.of(a), selected());
+  }
+
+  /** Lost release, rule 3: a box from the old press would hold another piece but not the pressed one. */
+  @Test
+  public void lostReleaseBoxHoldingOnlyOtherPieceSelectsOnlyPressedPiece() {
+    final BasicPiece a = piece(100, 100);
+    piece(60, 60);
+    kb.mousePressed(press(20, 20, 0));
+
+    kb.mousePressed(press(100, 100, 0));
+    kb.mouseDragged(drag(95, 95));
+    kb.mouseReleased(release(95, 95, 0));
+
+    assertEquals(List.of(a), selected());
+  }
+
+  /** Lost release, rule 4: a box already dragged past the threshold is dropped, not resolved. */
+  @Test
+  public void clickOnPieceAfterLostLassoReleaseSelectsOnlyThatPiece() {
+    final BasicPiece a = piece(100, 100);
+    piece(230, 230);
+    kb.mousePressed(press(200, 200, 0));
+    kb.mouseDragged(drag(260, 260));
+    assertTrue(kb.isLasso());
+
+    click(100, 100, 0);
+
+    assertEquals(List.of(a), selected());
+    assertFalse(kb.isLasso());
+  }
+
+  /** Lost release, rule 5: after a new empty-space press, the new box alone decides. */
+  @Test
+  public void newBandSelectAfterLostReleaseIgnoresOldAnchor() {
+    final BasicPiece inside = piece(60, 60);
+    piece(200, 200);
+    kb.mousePressed(press(300, 300, 0));
+
+    kb.mousePressed(press(20, 20, 0));
+    kb.mouseDragged(drag(120, 120));
+    kb.mouseReleased(release(120, 120, 0));
+
+    assertEquals(List.of(inside), selected());
+  }
+
+  /**
+   * Lost release, rule 6: a button-3 press (button 1 still down) does not drop
+   * the open band-select.
+   */
+  @Test
+  public void buttonThreePressDuringBandSelectKeepsItOpen() {
+    final BasicPiece inside = piece(60, 60);
+    piece(300, 300);
+    kb.mousePressed(press(20, 20, 0));
+    kb.mouseDragged(drag(120, 120));
+
+    kb.mousePressed(mouse(MouseEvent.MOUSE_PRESSED, 300, 300,
+      InputEvent.BUTTON1_DOWN_MASK | InputEvent.BUTTON3_DOWN_MASK, 1, true, MouseEvent.BUTTON3));
+    assertNotNull(kb.selection);
+    kb.mouseReleased(release(120, 120, 0));
+
+    assertTrue(selected().contains(inside));
   }
 }
