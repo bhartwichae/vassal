@@ -10,7 +10,7 @@ After the security review (2027-01-01, accepted by the human; SECURITY_FINDINGS.
 model, §3 `TouchSource` and three table rows, §5.1 last bullet and the Tier 2 row, §5.2 Tier 2, the new §5.5, §6 "Which map a touch belongs to", §9 row N10, §10 row 5.
 With the 5a plan (2027-01-01, accepted by the human; three DECISIONS.md entries of that date): §5.1 the Tier 1 row, §5.2 how Tier 1 listens and when its finger ends,
 §6 the precondition of check 2, §10 the column "Java above 17?".
-After the 5b hardware runs (2027-01-02, **proposed, waits for the human**; DECISIONS "XI2 beside AWT"): §5.2 Tier 2, §5.5 native code rules 2 and 5, §6 N2, §9 rows U1, U2, U4, N2, N3 and N10.
+After the 5b hardware runs (2027-01-02, accepted by the human; DECISIONS "XI2 beside AWT"): §5.2 Tier 2, §5.5 native code rules 2 and 5, §6 N2, §9 rows U1, U2, U4, N2, N3 and N10.
 Sources: `CLAUDE.md`, `DECISIONS.md` (Phase 1 entry 2026-12-12 and the Phase 2 entries), `CODEBASE_MAP.md` (CM),
 `TEST_BASELINE.md` (TB). Abbreviations: M = `vassal-app/src/main/java/VASSAL`, MM = `M/build/module/map`,
 T = `vassal-app/src/test/java/VASSAL`. **UNVERIFIED** marks a claim that no test or hardware run has checked yet.

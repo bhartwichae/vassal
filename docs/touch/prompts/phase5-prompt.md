@@ -33,7 +33,7 @@ accept-edits mode (Shift+Tab) cuts down permission prompts. Use `/effort high` f
 before any code is written: what needs it, which version, why, and the alternative on 17. 5b, 5c and Windows also check the JNA version they pick.
 **Extra for 5a-0:** the design changes of the security review are accepted (done, 2027-01-01).
 **Extra for 5a:** 5a-0 is merged.
-**Extra for 5c:** 5a and `touch-phase5b` are merged, and the human has accepted the DESIGN.md amendments of 5b.
+**Extra for 5c:** 5a and `touch-phase5b` are merged, and the human has accepted the DESIGN.md amendments of 5b (done, 2027-01-02).
 
 **Turning touch on for a hardware run** (there is no preference UI before Phase 6): close VASSAL, add the line `touchEnabled=true` to
 `~/.VASSAL/prefs/V_Global`, start VASSAL. The log `~/.VASSAL/errorLog-<version>` then says `Touch input uses <source id>` once the first map

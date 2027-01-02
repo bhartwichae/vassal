@@ -701,7 +701,7 @@ in the error log. Touch off (Xorg only) is as before. Step 5 (Action Button menu
 
 ## 2027-01-02: XI2 beside AWT: which selection, which mode (Phase 5)
 
-**Status:** result, recorded from the human's runs; what 5c does with it is decided with the 5c plan. **Phase:** 5 (platform adapters), prompt 5b
+**Status:** result, recorded from the human's runs; accepted by the human with the DESIGN.md amendments, 2027-01-02. What 5c does with it is decided with the 5c plan. **Phase:** 5 (platform adapters), prompt 5b
 **Depends on:** 2026-12-12 Linux touch input (Phase 1); 2027-01-01 A touch source sees only VASSAL's windows; 2027-01-01 Tier 2 ships only if fingers keep working outside the map;
 2026-12-31 Drag seam; 2026-12-31 Bridge rules, 2; 2027-01-01 Tier 1 on hardware
 **Decision:** Tier 2 is possible, in **mode A**. It selects `XI_TouchBegin/Update/End` on the window of `Native.getWindowID`, for the **touchscreen's own (slave) device**, never for the
