@@ -157,3 +157,11 @@ Both need a change in `touch/integration`, which 5a did not touch:
 - [ ] A hold while a menu is open only closes it, because the release is lost (DECISIONS "Tier 1 on hardware", 4). Could the touch layer open the next menu without that release?
 - [ ] After a finger closed a menu, a real right-click on a piece still meets the old selection box (`KeyBufferer.mousePressed` drops it for button 1 only).
 - [ ] `KeyBuffererTest.buttonThreePressDuringBandSelectKeepsItOpen` checks `contains(inside)`; the exact selection would be stricter.
+
+## Requested by the human (2027-01-02)
+
+- [ ] Explain what "W-touchscreen" and "W-master" mean (`prompts/phase5-prompt.md`, the 5b variants).
+- [ ] Explain clearly Tier 1 and Tier 2, mode A and mode B, and how they relate. Tier is where the touch data comes from: Tier 1 the emulated mouse
+      events, Tier 2 XI2 (DECISIONS "Linux touch input", Recommendation). Mode is who makes the tap and drag mouse events: in A the emulated ones still
+      arrive, in B integration synthesises them (DESIGN.md §6, "Two modes"). The human believed these are the same; they are not: Tier 1 is always
+      mode A, Tier 2 can be either (DESIGN.md §5.2).
