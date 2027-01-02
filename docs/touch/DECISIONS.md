@@ -744,8 +744,10 @@ master pointer. No exception to "A touch source sees only VASSAL's windows" is n
    has begun can be cancelled from code was not tested. Refusing it is not enough: `PieceMover`'s legacy path moves the piece at the release (MM/PieceMover.java:1367-1371).
 5. **XWayland, piece drag:** PRESSED and the drag start normally. 1 to 2 ms after `startDrag` XI2 reports TouchEnd for every finger, and `dragDropEnd` reports failure, though the fingers
    are still down. Touch is then stuck until a mouse click. So XI2 does not see through that state, and cannot end it. What can help is not to start the drag at all: the drag seam.
-6. **Drag seam:** both preconditions of "Drag seam" hold with XI2: the finger is known in time, and a mouse press never looks like one. **Tier 1 cannot do it:** its XWayland signature (a MOVED to the same
-   point just before PRESSED) also fits 2 of 40 mouse presses, both while moving. That settles N3 and "Tier 1 on hardware", 3.
+6. **Drag seam:** both preconditions of "Drag seam" hold with XI2: the finger is known in time, and a mouse press never looks like one. **Tier 1 cannot do it with its XWayland signature**
+   (a MOVED to the same point just before PRESSED): it also fits 2 of 40 mouse presses. Checked that no finger was used by mistake: both follow a glide of the pointer in steps of 1 px, where a finger
+   jumps to its point, and the one in the run with XI2 has no touch event within a second. Asking for a jump might separate them, but that was not tested, and with XI2 the seam does not need it.
+   That settles N3 and "Tier 1 on hardware", 3.
 7. **Native rules** (§5.5), run without a finger in both sessions: a second client is refused and sees that by reading back; so does a selection on a window that is gone. With `XSetIOErrorExitHandler` set
    for the source's own connection, the JVM and AWT survive its loss; without it the JVM ends. `XCloseDisplay` on the dead connection returns. AWT's handlers stay in place.
 
