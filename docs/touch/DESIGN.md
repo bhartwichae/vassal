@@ -10,6 +10,7 @@ After the security review (2027-01-01, accepted by the human; SECURITY_FINDINGS.
 model, §3 `TouchSource` and three table rows, §5.1 last bullet and the Tier 2 row, §5.2 Tier 2, the new §5.5, §6 "Which map a touch belongs to", §9 row N10, §10 row 5.
 With the 5a plan (2027-01-01, accepted by the human; three DECISIONS.md entries of that date): §5.1 the Tier 1 row, §5.2 how Tier 1 listens and when its finger ends,
 §6 the precondition of check 2, §10 the column "Java above 17?".
+After the 5b hardware runs (2027-01-02, accepted by the human; DECISIONS "XI2 beside AWT"): §5.2 Tier 2, §5.5 native code rules 2 and 5, §6 N2, §9 rows U1, U2, U4, N2, N3 and N10.
 Sources: `CLAUDE.md`, `DECISIONS.md` (Phase 1 entry 2026-12-12 and the Phase 2 entries), `CODEBASE_MAP.md` (CM),
 `TEST_BASELINE.md` (TB). Abbreviations: M = `vassal-app/src/main/java/VASSAL`, MM = `M/build/module/map`,
 T = `vassal-app/src/test/java/VASSAL`. **UNVERIFIED** marks a claim that no test or hardware run has checked yet.
@@ -228,11 +229,11 @@ It cannot tell a finger from a mouse (**UNVERIFIED** whether any `MouseEvent` fi
 
 **Tier 2, second:** `LinuxXi2Source` selects XI2.2 `TouchBegin/Update/End` on the map window through JNA.
 It marks the touch that XI2 flags as `emulating` with `pointerEmulated = true` and every other touch with `false`.
-The window id comes from JNA (`Native.getWindowID`, **UNVERIFIED** with XToolkit). Root coordinates map 1:1 to logical
-pixels at scale 1.0 (Phase 1). It selects on that window only, never on the root window and never raw events (§5.5). **Consequence:** the only evidence for mode A so far comes from a
-client that selected on the root window (Phase 1), so whether mode A works with this rule is open (U1, N10).
-Design detail waits for Phase 1 unknown 1: if taking touch ownership stops the core-pointer
-emulation, Tier 2 marks all touches `false` and integration synthesises the tap and drag mouse events too (§6, mode B).
+The window id comes from JNA (`Native.getWindowID`; works with XToolkit, 5b). It selects on that window only, never on the root window and never raw events (§5.5), and
+**for the touchscreen's own (slave) device, not for the master pointer**: that gives mode A, every finger plus the emulated mouse events once each, on Xorg and XWayland. With the
+master pointer either no touch or no mouse event arrives (DECISIONS "XI2 beside AWT"). The device is the one with a direct touch class, never a fixed id or name.
+Logical position = XI2 root coordinate divided by the scale of the screen's `defaultTransform`, at 100%, at 150% and with `uiScale=2`; screens with different scales are **UNVERIFIED**.
+XI2 events come before the emulated ones (Xorg: TouchBegin about 151 ms before PRESSED). On XWayland every touch ends for XI2 when a Swing drag starts.
 
 ### 5.3 Windows: every claim UNVERIFIED
 
@@ -273,12 +274,14 @@ Only a new DECISIONS.md entry that the human accepts can allow an exception. Mea
 1. A source uses its own connection to the OS where there is one (X11: its own `Display`). One daemon thread makes every call on it. It never uses AWT's.
    Windows has no such connection, and a window can be hooked only from the thread that owns it, so its design sets its own thread rule (SEC-5).
 2. It changes no state that belongs to the whole process. AWT owns the X error handler, so a source does not replace it. It finds a refused
-   selection by reading it back: `XISelectEvents`, `XSync`, then `XIGetSelectedEvents`, which returns this client's own masks (**UNVERIFIED** in practice, 5b).
+   selection by reading it back: `XISelectEvents`, `XSync`, then `XIGetSelectedEvents`, which returns this client's own masks (confirmed on Xorg and XWayland, 5b).
+   It causes no X errors in normal use: they would reach AWT's handler.
 3. Every callback given to native code is held by a strong reference until after it is unhooked. No exception leaves a callback: it is caught, and the source fails.
 4. `detach` and `stop` undo everything in reverse order, and also work if the native window is already gone. `stop` ends the thread within a time limit, also while it waits
    for an event. Both hold as long as the OS call itself returns.
 5. A lost connection or a native error ends in `onFailure`, never in the end of the JVM. For X11 that needs an answer to Xlib's default of ending the process when a
-   connection is lost (**UNVERIFIED**, 5b).
+   connection is lost: `XSetIOErrorExitHandler`, set for the source's own connection only (libX11 1.7 or later; confirmed in 5b). Where it is missing, the prompt for the source
+   decides what `probe()` answers.
 
 ## 6. Integration with VASSAL
 
@@ -323,6 +326,8 @@ closes a menu can count as on the map").
 - If DnD fails, the fallback is PieceMover's legacy path. A press, drag and release that DnD did not consume ends in `performDrop` (MM/PieceMover.java:1367-1371, 1401). It needs a seam that keeps the DnD recognizer from starting for a touch drag. Today the only gate is `mouseListenerStack.isEmpty()` (Map.java:971-976), and pushing a listener would also take the events away from `PieceMover`. The seam is a Phase 4 change, protected by gap 4 tests.
   **Decided 2026-12-31:** the seam waits for a source that can tell a finger from a mouse (DECISIONS "Drag seam").
 - **N2:** in Tier 2 the emulating first finger may already have started a piece DnD or a band-select when the second finger lands. Whether a started DnD can be aborted cleanly is unknown; it needs investigation in Phase 5 with hardware.
+  **Result (2027-01-02, DECISIONS "XI2 beside AWT", 4 and 5):** on Xorg the drag goes on and drops when the first finger lifts, and two fingers put down together on a piece still start one, so a pan would also
+  move the piece. On XWayland XI2 loses every finger when the drag starts. Aborting from code was not tested.
 - Pinch and pan in mode A therefore depend on N2. Until it is solved, Tier 2 starts pan or pinch only if the second finger lands before the first passed the drag threshold (`GlobalOptions.getDragThreshold`, M/build/module/GlobalOptions.java:889).
 
 Long press on empty map space does the same as a right-click today: if the map has a `MapCenterer`, it centres the map there
@@ -361,22 +366,22 @@ U1 to U6 are the Phase 1 "Still unknown" list. N1 to N9 are new. "HW" means it n
 
 | # | Question | Phase | HW | What to capture |
 |---|---|---|---|---|
-| U1 | Does an XI2 touch selection work beside XToolkit, and does ownership stop emulation (double or lost events)? | 5 (Tier 2) | yes | JNA probe log (BadAccess or not) plus the AWT log for a tap and a drag with the probe active |
-| U2 | Is the 150 ms Xorg emulation delay real? | 5 | yes | Xorg steps 1 and 3 without `capture-x11.sh`; AWT and libinput timestamps. **Answered 2027-01-01:** yes, about 155 ms without the capture; a shorter touch arrives at lift (DECISIONS "Tier 1 on hardware") |
+| U1 | Does an XI2 touch selection work beside XToolkit, and does ownership stop emulation (double or lost events)? | 5 (Tier 2) | yes | JNA probe log (BadAccess or not) plus the AWT log for a tap and a drag with the probe active. **Answered 2027-01-02:** yes, mode A, if the selection names the touchscreen's own device; each event once (DECISIONS "XI2 beside AWT") |
+| U2 | Is the 150 ms Xorg emulation delay real? | 5 | yes | Xorg steps 1 and 3 without `capture-x11.sh`; AWT and libinput timestamps. **Answered 2027-01-01:** yes, about 155 ms without the capture; a shorter touch arrives at lift (DECISIONS "Tier 1 on hardware"). Most likely GNOME's own wait; XI2 events do not have it (DECISIONS "XI2 beside AWT", 2) |
 | U3 | Will JBR WLToolkit support `wl_touch`? | each JBR update; check in 6 | yes | the `-wl` spike steps |
-| U4 | Does `-Dsun.java2d.uiScale` fix HiDPI, and do input coordinates stay right? | 5 | yes | spike at uiScale 2 (Xorg-150) and 1.5 (Wayland-150): `xOnScreen` against XI2 root at the crosshairs |
+| U4 | Does `-Dsun.java2d.uiScale` fix HiDPI, and do input coordinates stay right? | 5 | yes | spike at uiScale 2 (Xorg-150) and 1.5 (Wayland-150): `xOnScreen` against XI2 root at the crosshairs. **Input answered 2027-01-02:** at 150% and with `uiScale=2`, `xOnScreen` is the root coordinate divided by the scale, in both sessions. How sharp it looks was not judged |
 | U5 | Does GNOME take three- and four-finger swipes? | 6 | yes | libinput plus AWT log for 3- and 4-finger swipes |
 | U6 | Other hardware, KDE/KWin, other monitor layouts | 6 | yes | the same 7-step protocol |
 | N1 | Does piece DnD work with a finger in today's VASSAL (Tier 1 depends on it)? | before Phase 4 drag work | yes | today's VASSAL on Xorg and XWayland: drag a piece with a finger; does it move, is there a drag image, any `errorLog` exception. **Answered 2026-12-30:** works on Xorg; fails on XWayland after `startDrag` (DECISIONS "N1 result") |
-| N2 | Can a started DnD or band-select be aborted when a second finger lands? | 5 | yes | Tier 2 prototype log: second finger at 0, 100 and 300 ms after the first |
-| N3 | Does any `MouseEvent` field tell a finger from a mouse under XToolkit? | 5 | yes | Tier 1 log of all fields (modifiersEx, button, source component) for a mouse and a finger. **Partly answered 2027-01-01:** no field does. The events just before PRESSED differ on Xorg and on XWayland, but only one mouse press per session was compared (DECISIONS "Tier 1 on hardware") |
+| N2 | Can a started DnD or band-select be aborted when a second finger lands? | 5 | yes | Tier 2 prototype log: second finger at 0, 100 and 300 ms after the first. **Partly answered 2027-01-02:** the drag is not aborted by itself (Xorg); on XWayland XI2 loses the fingers. Open: aborting from code, and a band-select (DECISIONS "XI2 beside AWT", 4 and 5) |
+| N3 | Does any `MouseEvent` field tell a finger from a mouse under XToolkit? | 5 | yes | Tier 1 log of all fields (modifiersEx, button, source component) for a mouse and a finger. **Partly answered 2027-01-01:** no field does. The events just before PRESSED differ on Xorg and on XWayland, but only one mouse press per session was compared (DECISIONS "Tier 1 on hardware"). **Answered 2027-01-02:** not reliably on XWayland, 2 of 40 mouse presses look the same; XI2 does tell them apart |
 | N4 | Is the long-press popup on lift usable (no stray selection, no menu shown twice)? | 4 (fake), 5 (HW) | yes | screen recording plus AWT log. **Answered 2027-01-01:** yes, one menu on lift, on Xorg and XWayland. Limit: a hold while a menu is open only closes that menu. Not tested: a piece whose Action Button opens a menu. Step 10b found a lost release, fixed in `KeyBufferer` (DECISIONS "Tier 1 on hardware") |
 | N5 | All of Windows (§5.3) | 5 | yes | the Windows spike, §5.3 items 1 to 4 |
 | N6 | Synthetic popup and double-click events through Map dispatch: effects on `KeyBufferer` (selection on a button-3 release) | 4 | no | gap 2 and 3 tests. **Answered by 4a:** a release with no open band-select leaves the selection unchanged; a release during an open band-select resolves it (TEST_BASELINE "Phase 4a characterisation tests") |
 | N7 | Several map windows, and docked maps: attach per window | 4 | no | integration test with two `Map` instances |
 | N8 | Pinch flicker from `setZoomFactor` followed by `centerAt` | 4 (fake), 5 | partly | visual check on hardware |
 | N9 | `PrivateMap` and its listener gating with touch synthetic events | 4 | no | test with a `PrivateMap` that is not set up. **Answered by 4a:** `PrivateMap` builds headless; one that is not set up passes no mouse listener to its view (`PrivateMapListenerGateTest`) |
-| N10 | With a touch selection on VASSAL's window only, do emulated mouse events still reach every component that is not a map (toolbars, chat, menus, dialogs)? **Exit condition for Tier 2:** if not, it does not ship in that form | 5b | yes | probe variant W: tap a button, a menu item, a text field and a scroll bar; the AWT log of each, against the run without a selection |
+| N10 | With a touch selection on VASSAL's window only, do emulated mouse events still reach every component that is not a map (toolbars, chat, menus, dialogs)? **Exit condition for Tier 2:** if not, it does not ship in that form | 5b | yes | probe variant W: tap a button, a menu item, a text field and a scroll bar; the AWT log of each, against the run without a selection. **Answered 2027-01-02: met.** All of them react in both sessions, also a menu in an X window of its own. Dialogs were not tried |
 
 ## 10. Phase plan (Phases 3 to 6)
 
