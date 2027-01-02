@@ -126,7 +126,8 @@ Both need a change in `touch/integration`, which 5a did not touch:
       already in the queue gets through (`TouchSupport.WindowTouch.onTimer`). Let the queued input go first, for example by posting the tick once with
       `invokeLater`. Only then is it worth stamping Tier 1's events from `MouseEvent.getWhen()` (DECISIONS "Tier 1 listens through the toolkit", 5).
 - [ ] A press that closes an open menu can count as on the map (DECISIONS "With Tier 1, a press that closes a menu can count as on the map"). A fix would
-      check for an open menu when the source delivers the DOWN, not when the re-posted event runs. Decide with 5b, where the source has its own thread.
+      check for an open menu when the source delivers the DOWN, not when the re-posted event runs. 5b: TouchBegin came 0.8 to 1.6 ms before the PRESSED that closes the menu (12 of 12), which is too
+      close to rely on once the check has to go through the event thread. Decide with the 5c plan.
 
 ## Review of touch-support..touch-phase5a (2027-01-01, Phase 5a)
 
@@ -150,11 +151,13 @@ Both need a change in `touch/integration`, which 5a did not touch:
 
 ## Phase 5a hardware results (2027-01-01)
 
-- [ ] XWayland: touch is stuck after a finger drags a piece, also with touch off (same entry, 1). Check whether the drag seam removes it.
-- [ ] Drag seam: log about 20 ordinary mouse presses on XWayland, some while moving, to test the finger signature (same entry, 3). Planned in 5b, Q5.
+- [ ] XWayland: touch is stuck after a finger drags a piece, also with touch off (same entry, 1). Check whether the drag seam removes it. 5b: XI2 gets nothing in that state either.
+- [x] Drag seam: log about 20 ordinary mouse presses on XWayland, some while moving, to test the finger signature (same entry, 3). Done in 5b: 2 of 40 look like a finger, so
+      Tier 1 cannot drive the seam; XI2 can (DECISIONS "XI2 beside AWT", 6).
 - [ ] Dragging a window by its title bar with a finger did nothing, in both sessions. Check with touch off; the title bar belongs to the window manager.
 - [ ] Hover (the stack viewer) does not work with a finger. The human's idea: show it during a long press, hide it on lift when the menu opens. A design change, for Phase 6.
 - [ ] A hold while a menu is open only closes it, because the release is lost (DECISIONS "Tier 1 on hardware", 4). Could the touch layer open the next menu without that release?
+      5b: with Tier 2 yes in principle, because TouchEnd still arrives (6 of 6 in both sessions). Decide with the 5c plan.
 - [ ] After a finger closed a menu, a real right-click on a piece still meets the old selection box (`KeyBufferer.mousePressed` drops it for button 1 only).
 - [ ] `KeyBuffererTest.buttonThreePressDuringBandSelectKeepsItOpen` checks `contains(inside)`; the exact selection would be stricter.
 
@@ -165,3 +168,8 @@ Both need a change in `touch/integration`, which 5a did not touch:
       events, Tier 2 XI2 (DECISIONS "Linux touch input", Recommendation). Mode is who makes the tap and drag mouse events: in A the emulated ones still
       arrive, in B integration synthesises them (DESIGN.md §6, "Two modes"). The human believed these are the same; they are not: Tier 1 is always
       mode A, Tier 2 can be either (DESIGN.md §5.2).
+
+## Phase 5b, XI2 probe (2027-01-02)
+
+- [ ] Dialogs were not among the controls that were tried with a touch selection (N10). Tap a button in a dialog in the 5c checklist.
+- [ ] A second finger during a band-select was not tried. Add it to the 5c checklist.

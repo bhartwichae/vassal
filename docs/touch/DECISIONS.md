@@ -698,3 +698,67 @@ in the error log. Touch off (Xorg only) is as before. Step 5 (Action Button menu
    **Confirmed on hardware** (human, 2027-01-02, Xorg and XWayland): with another unit between the tap and the held piece, "Disorganized" changes only the held piece.
    **Similar state, checked:** `PieceMover` (`dragBegin`), `LOS_Thread` (`anchor`) and the Tier 1 source (`finger`) start afresh on a press (`dragBegin` not with Shift,
    Ctrl or a second click; no harm found); `RealMouse` is right again at the next release.
+
+## 2027-01-02: XI2 beside AWT: which selection, which mode (Phase 5)
+
+**Status:** result, recorded from the human's runs; what 5c does with it is decided with the 5c plan. **Phase:** 5 (platform adapters), prompt 5b
+**Depends on:** 2026-12-12 Linux touch input (Phase 1); 2027-01-01 A touch source sees only VASSAL's windows; 2027-01-01 Tier 2 ships only if fingers keep working outside the map;
+2026-12-31 Drag seam; 2026-12-31 Bridge rules, 2; 2027-01-01 Tier 1 on hardware
+**Decision:** Tier 2 is possible, in **mode A**. It selects `XI_TouchBegin/Update/End` on the window of `Native.getWindowID`, for the **touchscreen's own (slave) device**, never for the
+master pointer. No exception to "A touch source sees only VASSAL's windows" is needed, and mode B is not.
+
+**Evidence** (touch laptop, GNOME 46, stock JDK 21.0.2, JNA 5.19.1, `XiProbe` in `~/IdeaProjects/touch-spike`, logs `logs/log-xi-*`). The gate, per variant and the same in both sessions:
+
+| Selection | XI2 begin/end | AWT PRESSED/RELEASED | Meaning |
+|---|---|---|---|
+| none | | 7/7 | baseline |
+| **own window, touchscreen** | **7/7** | **7/7** | **mode A** |
+| own window, master pointer | 0/0 | 7/7 | AWT's child window is found first, so nothing arrives |
+| that child window, master pointer | 7/7 | 0/0 | mode B: the emulated mouse is gone |
+
+| Question | Xorg | XWayland |
+|---|---|---|
+| Q1 all fingers arrive (taps with 1, 2 and 3 fingers) | 28 of 28; one of them has the emulating flag | 28 of 28, the same |
+| Q2 AWT events once each | 19 of 19 touches | 19 of 19 |
+| Q3 TouchBegin to PRESSED | 151 to 153 ms; a tap under 150 ms: at lift, within 1 ms | 0.5 to 2 ms |
+| Q3 TouchEnd to RELEASED | 0.2 to 2.2 ms | 0.1 to 1.1 ms |
+| Q3 XI2 before AWT | 52 of 52 | 52 of 52 |
+| Q3 finger known before the drag is recognised | 152 ms or more, 10 of 10 | 75 ms or more, 12 of 12 |
+| Q4 second finger during a drag | the drag goes on and drops when the **first** finger lifts, 8 of 8 | cannot happen: XI2 ends every touch when the drag starts |
+| Q5 mouse presses with an XI2 touch | 0 of 20 | 0 of 20 |
+| Q6 AWT position against XI2 root, at 150% and with `uiScale=2` | root divided by the scale, rounded down | the same |
+| Q7 delay of TouchBegin (receipt minus server time) | 1.4 to 3.1 ms | 0.2 to 1.5 ms |
+| Q8 button, menus, text field, scroll bar with a finger | all react | all react |
+| Q9 a refused selection shows in the read-back, without an error handler | yes | yes |
+| Q10 press beside an open menu | RELEASED lost 6 of 6, TouchEnd comes 6 of 6 | the same |
+| Q11 XI2 events while touch is stuck after a finger drag | (does not happen) | none in 11 of 12 waits; the twelfth came after a mouse click |
+
+1. **Why the device decides.** The X server handles a touch for the slave device first and then again for its master, and AWT listens only to the master (xserver 21.1.12, `mi/mieq.c` and
+   `dix/touch.c`, read). That explains all four rows, and why XI2 comes first. AWT listens for buttons on the `getWindowID` window and on a child that covers it.
+2. **The Xorg delay (U2) most likely comes from GNOME,** which holds touches of the master pointer for 150 ms to see whether they are its own gesture (mutter 46.2,
+   `meta-gesture-tracker.c`, read). It does not hold TouchBegin for the touchscreen's device. So a long press timed from XI2 needs 600 ms, not 755.
+3. **Xorg, three fingers: AWT can get nothing while XI2 gets everything.** Seen in one attempt with XI2 (3 fingers, no PRESSED at all); in the baseline three taps gave no PRESSED either. Probably GNOME kept
+   those touches. So a real press or release may never come, and 5c needs a time limit when it waits for one. It may also act on a gesture that GNOME acts on too.
+4. **N2, Xorg:** a second finger does not stop a drag that has begun, and two fingers put down together (0 to 1 ms) still start one 200 ms later. So a two-finger pan that begins on a piece
+   **would also drag that piece**. The second finger is known before the drag is recognised if both land together, so the seam can refuse the drag in that case; whether a drag that
+   has begun can be cancelled from code was not tested. Refusing it is not enough: `PieceMover`'s legacy path moves the piece at the release (MM/PieceMover.java:1367-1371).
+5. **XWayland, piece drag:** PRESSED and the drag start normally. 1 to 2 ms after `startDrag` XI2 reports TouchEnd for every finger, and `dragDropEnd` reports failure, though the fingers
+   are still down. Touch is then stuck until a mouse click. So XI2 does not see through that state, and cannot end it. What can help is not to start the drag at all: the drag seam.
+6. **Drag seam:** both preconditions of "Drag seam" hold with XI2: the finger is known in time, and a mouse press never looks like one. **Tier 1 cannot do it:** its XWayland signature (a MOVED to the same
+   point just before PRESSED) also fits 2 of 40 mouse presses, both while moving. That settles N3 and "Tier 1 on hardware", 3.
+7. **Native rules** (§5.5), run without a finger in both sessions: a second client is refused and sees that by reading back; so does a selection on a window that is gone. With `XSetIOErrorExitHandler` set
+   for the source's own connection, the JVM and AWT survive its loss; without it the JVM ends. `XCloseDisplay` on the dead connection returns. AWT's handlers stay in place.
+
+**Preconditions:**
+- exactly one direct touch device; found by its touch class, because its id differs (9 and 10 here);
+- nobody else selects touch for that device on that window. Only one client can; the read-back shows a refusal;
+- the order XI2 before AWT was measured with an idle event thread, between two threads. Nothing guarantees it, so 5c must not depend on it for correctness;
+- `XSetIOErrorExitHandler` exists (libX11 1.7 or later). Without it a lost connection ends the JVM, so 5c must say what `probe()` does then;
+- the source causes no X errors in normal use. Without a handler of its own they reach AWT's handler, which ignores them, unless AWT is checking for an error of its own at that moment (read, not seen);
+- a popup that is an X window of its own is not selected: a finger there gave no XI2 event (0 of 5 presses) and worked as a mouse.
+
+**Gaps in the runs:** the Xorg baseline has no presses on the button and the scroll bar (the human tapped the menus during the button step, and the scroll step was skipped). With the selection both
+react, so the exit condition does not depend on it. In XWayland's stuck state the log cannot show that the human really tapped.
+**Still unknown:** a second finger during a band-select; cancelling a started drag; whether the seam also prevents the stuck touch on XWayland; suspend and resume or a touchscreen that is plugged in again;
+screens with different scales; other desktops than GNOME and other touchscreens.
+**Consequence:** prompt 5c is updated. Three points need the human with the 5c plan: how long to wait for a real press and release; the seam on XWayland; and two fingers on a piece (4).
