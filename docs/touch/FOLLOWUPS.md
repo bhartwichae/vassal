@@ -109,9 +109,9 @@ Other:
 
 "Details" is DECISIONS.md, "Fallback and hit-test details".
 
-- [ ] Before 5b: `TouchSupport.release` logs a failed `stop()` at debug only, but a failed `detach` is a warning. A native source that could not undo
+- [ ] Before 5c (5b changes no VASSAL code): `TouchSupport.release` logs a failed `stop()` at debug only, but a failed `detach` is a warning. A native source that could not undo
       its hooks (DESIGN.md §5.5, native code rule 4) would go unseen. Make it a warning.
-- [ ] Before 5b: only `RuntimeException` and `LinkageError` count as a failure of a source. Another `Error` from `start` or `attach` skips the fallback and
+- [ ] Before 5c: only `RuntimeException` and `LinkageError` count as a failure of a source. Another `Error` from `start` or `attach` skips the fallback and
       leaves `TouchSupport.register`. Decide whether that is right for native code, and say it in the preconditions of Details.
 - [ ] No test makes `stop()` throw during a fallback, or `detach` throw (Details, 6). `IntegrationHarness.Source` needs a switch for each.
 - [ ] No test shows that a pan or pinch is not checked again once it has begun (Details, 3).
@@ -151,7 +151,7 @@ Both need a change in `touch/integration`, which 5a did not touch:
 ## Phase 5a hardware results (2027-01-01)
 
 - [ ] XWayland: touch is stuck after a finger drags a piece, also with touch off (same entry, 1). Check whether the drag seam removes it.
-- [ ] Drag seam: log about 20 ordinary mouse presses on XWayland, some while moving, to test the finger signature (same entry, 3).
+- [ ] Drag seam: log about 20 ordinary mouse presses on XWayland, some while moving, to test the finger signature (same entry, 3). Planned in 5b, Q5.
 - [ ] Dragging a window by its title bar with a finger did nothing, in both sessions. Check with touch off; the title bar belongs to the window manager.
 - [ ] Hover (the stack viewer) does not work with a finger. The human's idea: show it during a long press, hide it on lift when the menu opens. A design change, for Phase 6.
 - [ ] A hold while a menu is open only closes it, because the release is lost (DECISIONS "Tier 1 on hardware", 4). Could the touch layer open the next menu without that release?
